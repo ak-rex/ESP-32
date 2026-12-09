@@ -1,6 +1,6 @@
 # adsb-radar
 
-A standalone ADS-B aircraft radar for the CrowPanel Advanced ESP32-P4 (7", 9" and 10.1"). An RTL-SDR dongle plugs straight into the panel's USB port; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC, Pi or network needed.
+A standalone ADS-B aircraft radar for the CrowPanel Advanced ESP32-P4 (7", 9" and 10.1"). An RTL-SDR dongle connects to the panel's own USB port through a powered hub; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC, Pi or network needed.
 
 ![adsb-radar running on a CrowPanel Advanced 10.1" with 13 aircraft](screenshot.png)
 
@@ -41,7 +41,17 @@ To check yours: the version is printed on the board, or flash either bin and loo
 | Hacker Gadgets Mini RTL-SDR dongle (R820T) | [Hacker Gadgets](https://hackergadgets.com/products/mini-rtl-sdr-dongle) |
 | Sabrent 4-port powered USB hub | [Amazon](https://www.amazon.com/dp/B00TPMEOYM) |
 
-Plug the dongle into the hub, the hub into J16, and power/flash through the "UART" USB-C port (J1). The dongle can be unplugged and plugged back in while it runs. If the hub doesn't come up after a reset, the firmware power cycles the USB port by itself (up to 3 times).
+### Wiring
+
+The dongle needs more power than the panel's USB port gives, so everything goes through the powered hub:
+
+1. Plug the RTL-SDR into the hub.
+2. Plug the hub's upstream cable into the panel's native USB-C port (J16).
+3. Run a cable from another port on the hub to the panel's "UART" USB-C port (J1). That powers the panel from the hub, so the whole thing runs off the hub's power supply.
+
+To flash or read the serial log, plug J1 into your computer instead.
+
+The dongle can be unplugged and plugged back in while it runs. If the hub doesn't come up after a reset, the firmware power cycles the USB port by itself (up to 3 times).
 
 ## Map tiles
 
