@@ -11,9 +11,21 @@ A standalone ADS-B aircraft radar for the CrowPanel Advanced 10.1" ESP32-P4. An 
 - **Tap a plane:** highlights it, moves it to the top of the table and shows a detail line (callsign, ICAO address, flight level, speed, track, climb rate, distance). Tap empty map to clear.
 - With no dongle attached it shows labelled DEMO traffic so you can check the screen.
 
+## Which boards it runs on
+
+The CrowPanel Advanced ESP32-P4 comes in 7", 9" and 10.1". All three are 1024x600, and Elecrow's own code for them uses the same display controller (EK79007), the same timing and the same backlight, touch and SD card pins, so one firmware covers all three sizes. What matters is the board's **hardware version**, because V2.0 moved to a newer ESP32-P4 chip that can't run firmware built for the old one:
+
+| Board | Chip revision | Firmware | Status |
+|---|---|---|---|
+| 10.1" V1.x | v1.x | `adsb-radar.bin` | Tested |
+| 7" and 9" V1.x | v1.x | `adsb-radar.bin` | Should work (same hardware), not tested yet |
+| Any size V2.0 | v3.x | `adsb-radar-v2.bin` | Built for the new chip, not tested yet: Elecrow hasn't published V2.0 example code, so it assumes V2.0 kept the same display and pins |
+
+To check yours: the version is printed on the board, or flash either bin and look at the serial log at boot, which prints `Chip rev: v1.3` (use `adsb-radar.bin`) or `Chip rev: v3.x` (use `adsb-radar-v2.bin`). The wrong bin simply won't start; flashing the right one fixes it.
+
 ## What you need
 
-- CrowPanel Advanced 10.1" ESP32-P4 (V1.2)
+- CrowPanel Advanced ESP32-P4, 7", 9" or 10.1" (see above)
 - An RTL-SDR dongle (RTL2832U with an R820T/R828D, E4000, FC0012, FC0013 or FC2580 tuner). Tested with a HackerGadgets Mini-RTLSDR (R820T).
 - A **powered USB hub** between the panel and the dongle. The panel's native USB-C port (J16) doesn't supply 5 V. See the [board README](../README.md).
 - A 1090 MHz antenna. The small whip that comes with most dongles works indoors but only out to roughly 20-60 nm; a proper 1090 antenna up high with a clear view of the horizon gets 150-250 nm.
@@ -70,14 +82,16 @@ Map credits are shown in the corner of the radar for the known styles. Map data 
 
 ## Flash the prebuilt firmware
 
-`adsb-radar.bin` is the whole firmware in one file (bootloader, partition table and app), built with the default settings below. Flash it at address 0x0 over the "UART" USB-C port (J1):
+`adsb-radar.bin` (V1.x boards) and `adsb-radar-v2.bin` (V2.0 boards) are the whole firmware in one file (bootloader, partition table and app), built with the default settings below. Flash the one for your board at address 0x0 over the "UART" USB-C port (J1):
 
 ```
 pip install esptool
 esptool.py --chip esp32p4 -p /dev/ttyUSB0 -b 460800 write_flash 0x0 adsb-radar.bin
 ```
 
-Or with no install, from Chrome or Edge: open https://espressif.github.io/esptool-js/, connect at 460800, add `adsb-radar.bin` at offset `0x0` and press Program. Press reset when it's done.
+(use `adsb-radar-v2.bin` in place of `adsb-radar.bin` on a V2.0 board)
+
+Or with no install, from Chrome or Edge: open https://espressif.github.io/esptool-js/, connect at 460800, add the bin at offset `0x0` and press Program. Press reset when it's done.
 
 To change the settings (home location, range, map style) build it yourself instead.
 
@@ -92,6 +106,15 @@ idf.py set-target esp32p4
 idf.py build
 idf.py -p /dev/ttyUSB0 flash monitor
 ```
+
+That builds for V1.x boards (chip v1.x). For a V2.0 board (chip v3.x) add the `sdkconfig.defaults.v2` overlay, in a fresh build folder:
+
+```
+idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v2" set-target esp32p4
+idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v2" build
+```
+
+To make a single flashable bin like the prebuilt ones: `idf.py merge-bin -o adsb-radar.bin` (it lands in `build/`).
 
 If the screen stays black after flashing, press reset. See the [board README](../README.md).
 
@@ -125,7 +148,9 @@ gcc -Icomponents/adsb/include components/adsb/adsb.c test/adsb_test.c -lm -o /tm
 | `components/adsb` | ADS-B decoder: demodulator, CRC-24 with 1-bit repair, DF17/18 callsign, altitude, CPR position, velocity, aircraft table |
 | `components/librtlsdr` | librtlsdr from the rtl-sdr-blog fork (commit `aed0ea1`, unchanged) plus `libusb_esp.c` / `libusb.h` / `rtlsdr_usb.h`: the small libusb layer on top of the ESP-IDF USB host that lets librtlsdr run on the P4 |
 | `test/adsb_test.c` | Host test for the decoder |
-| `adsb-radar.bin` | Prebuilt firmware, flash at 0x0 |
+| `adsb-radar.bin` | Prebuilt firmware for V1.x boards (chip v1.x), flash at 0x0 |
+| `adsb-radar-v2.bin` | Prebuilt firmware for V2.0 boards (chip v3.x), flash at 0x0 |
+| `sdkconfig.defaults.v2` | Build overlay for V2.0 boards |
 
 ## Licence
 

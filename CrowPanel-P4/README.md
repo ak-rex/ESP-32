@@ -1,6 +1,8 @@
 # CrowPanel-P4
 
-Projects for the Elecrow CrowPanel Advanced 10.1" ESP32-P4 (hardware V1.2).
+Projects for the Elecrow CrowPanel Advanced ESP32-P4 displays: 7", 9" and 10.1". All three sizes are 1024x600 with the same display controller and the same pins, so the projects run on any of them. Developed and tested on a 10.1" V1.2.
+
+Hardware V2.0 boards use a newer ESP32-P4 chip (revision v3.x) that needs its own build; each project's README says which file to flash.
 
 | Project | What it does |
 |---|---|
@@ -8,8 +10,8 @@ Projects for the Elecrow CrowPanel Advanced 10.1" ESP32-P4 (hardware V1.2).
 
 ## The board
 
-- ESP32-P4 (chip rev v1.3), 360 MHz dual core, 32 MB PSRAM, 16 MB flash
-- 10.1" 1024x600 MIPI DSI display (EK79007), GT911 capacitive touch
+- ESP32-P4, 32 MB PSRAM, 16 MB flash. V1.x boards have chip revision v1.x (the tested 10.1" V1.2 is v1.3, run at 360 MHz); V2.0 boards have v3.x
+- 7", 9" or 10.1" 1024x600 MIPI DSI display (EK79007, 2 lanes), GT911 capacitive touch
 - microSD slot (SDMMC, 1-bit)
 
 ## Ports
