@@ -1,6 +1,8 @@
 # adsb-radar
 
-A standalone ADS-B aircraft radar for the CrowPanel Advanced 10.1" ESP32-P4. An RTL-SDR dongle plugs straight into the panel's USB port; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC, Pi or network needed.
+A standalone ADS-B aircraft radar for the CrowPanel Advanced ESP32-P4 (7", 9" and 10.1"). An RTL-SDR dongle plugs straight into the panel's USB port; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC, Pi or network needed.
+
+![adsb-radar running on a CrowPanel Advanced 10.1" with 13 aircraft](screenshot.png)
 
 ## What you see
 
@@ -26,10 +28,18 @@ To check yours: the version is printed on the board, or flash either bin and loo
 ## What you need
 
 - CrowPanel Advanced ESP32-P4, 7", 9" or 10.1" (see above)
-- An RTL-SDR dongle (RTL2832U with an R820T/R828D, E4000, FC0012, FC0013 or FC2580 tuner). Tested with a HackerGadgets Mini-RTLSDR (R820T).
+- An RTL-SDR dongle (RTL2832U with an R820T/R828D, E4000, FC0012, FC0013 or FC2580 tuner). Tested with a Hacker Gadgets Mini RTL-SDR (R820T).
 - A **powered USB hub** between the panel and the dongle. The panel's native USB-C port (J16) doesn't supply 5 V. See the [board README](../README.md).
 - A 1090 MHz antenna. The small whip that comes with most dongles works indoors but only out to roughly 20-60 nm; a proper 1090 antenna up high with a clear view of the horizon gets 150-250 nm.
 - A microSD card (FAT32) for the map tiles. The radar works without one, just with no map.
+
+### What I used
+
+| Part | Link |
+|---|---|
+| CrowPanel Advanced 10.1" ESP32-P4 (V1.2) | [Elecrow](https://www.elecrow.com/crowpanel-advanced-10-1inch-esp32-p4-hmi-ai-display-1024x600-ips-touch-screen-wifi-6.html) |
+| Hacker Gadgets Mini RTL-SDR dongle (R820T) | [Hacker Gadgets](https://hackergadgets.com/products/mini-rtl-sdr-dongle) |
+| Sabrent 4-port powered USB hub | [Amazon](https://www.amazon.com/dp/B00TPMEOYM) |
 
 Plug the dongle into the hub, the hub into J16, and power/flash through the "UART" USB-C port (J1). The dongle can be unplugged and plugged back in while it runs. If the hub doesn't come up after a reset, the firmware power cycles the USB port by itself (up to 3 times).
 
@@ -128,6 +138,18 @@ STREAM: 3.99 MB/s (1.997 MS/s of 2.000) blocks=10708 short=0 decode_cpu=27% fram
 
 `MB/s` should sit at about 4.0 and `short` at 0 (no dropped USB blocks). `frames` are good ADS-B messages, `fixed` the ones repaired by the 1-bit CRC fix, `positions` decoded positions. At boot it also prints a decoder benchmark (1 s of synthetic signal: 100 of 100 frames, about 27% of one core).
 
+## Screenshots
+
+The firmware can send a picture of the screen to a PC over the same USB cable used for flashing (needs `pip install pyserial`):
+
+```
+python3 tools/screenshot.py /dev/ttyUSB0 radar.png
+```
+
+It sends `shot` to the panel. The panel captures the whole 1024x600 screen, switches the serial port to 460800 for the transfer, sends it with a CRC, and switches back. The picture is taken the moment the script prints `snapshot taken`; the transfer then takes about 30 seconds while the radar keeps running. A damaged transfer is retried automatically.
+
+Opening the serial port can restart the panel. When the script sees that, it waits 25 seconds for planes to come back before taking the picture (change it with a third argument, e.g. `python3 tools/screenshot.py /dev/ttyUSB0 radar.png 60`).
+
 ## Decoder test on a PC
 
 The ADS-B decoder is plain C with no ESP dependencies and has a host test against known reference messages:
@@ -145,6 +167,9 @@ gcc -Icomponents/adsb/include components/adsb/adsb.c test/adsb_test.c -lm -o /tm
 | `main/ui.c` | LVGL radar, map tiles, zoom/gain buttons, aircraft table and tap selection |
 | `main/display.c` | Display (EK79007, MIPI DSI), backlight and GT911 touch bring-up |
 | `main/sdcard.c` | microSD mount at `/sdcard` |
+| `main/shot.c` | Screenshot over serial (`shot` command) |
+| `tools/screenshot.py` | PC side of the screenshot: requests it and saves a PNG |
+| `screenshot.png` | The picture at the top of this README, taken with `tools/screenshot.py` |
 | `components/adsb` | ADS-B decoder: demodulator, CRC-24 with 1-bit repair, DF17/18 callsign, altitude, CPR position, velocity, aircraft table |
 | `components/librtlsdr` | librtlsdr from the rtl-sdr-blog fork (commit `aed0ea1`, unchanged) plus `libusb_esp.c` / `libusb.h` / `rtlsdr_usb.h`: the small libusb layer on top of the ESP-IDF USB host that lets librtlsdr run on the P4 |
 | `test/adsb_test.c` | Host test for the decoder |

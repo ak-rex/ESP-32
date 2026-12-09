@@ -15,6 +15,7 @@
 #include "adsb.h"
 #include "display.h"
 #include "sdcard.h"
+#include "shot.h"
 #include "ui.h"
 
 #define ADSB_FREQ_HZ 1090000000
@@ -184,7 +185,7 @@ static void stats_task(void *arg)
 		uint64_t b = s_bytes;
 		uint64_t d = s_decode_us;
 		double secs = (t - last_t) / 1e6;
-		if (b != last_bytes || tick % 10 == 0) {
+		if (!shot_busy() && (b != last_bytes || tick % 10 == 0)) {
 			adsb_stats_t st = s_adsb.stats;
 			printf("STREAM: %.2f MB/s (%.3f MS/s of %.3f) blocks=%lu short=%lu decode_cpu=%.0f%% frames=%lu fixed=%lu positions=%lu heap_int=%u psram=%u\n",
 				(b - last_bytes) / secs / 1e6, (b - last_bytes) / 2.0 / secs / 1e6, SAMPLE_RATE / 1e6,
@@ -347,6 +348,7 @@ void app_main(void)
 	sdcard_mount();
 	display_start();
 	ui_start(snapshot, gain_step);
+	shot_start();
 	ESP_ERROR_CHECK(rtlsdr_usb_start());
 	xTaskCreatePinnedToCore(stats_task, "stats", 4096, NULL, 3, NULL, 0);
 	xTaskCreatePinnedToCore(sdr_task, "sdr", 16384, NULL, 8, NULL, 1);
