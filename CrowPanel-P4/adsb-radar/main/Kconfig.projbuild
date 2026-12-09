@@ -1,0 +1,26 @@
+menu "CrowPanel ADS-B"
+
+    config ADSB_HOME_LAT_E6
+        int "Home latitude x 1000000 (0 = centre on the traffic)"
+        default 0
+        range -90000000 90000000
+
+    config ADSB_HOME_LON_E6
+        int "Home longitude x 1000000 (0 = centre on the traffic)"
+        default 0
+        range -180000000 180000000
+
+    config ADSB_RANGE_NM
+        int "Scope range in nautical miles"
+        default 60
+        range 5 400
+
+    config ADSB_MAP_STYLE
+        string "Map tile style folder on the SD card (/maps/<style>/z/x/y.png)"
+        default "dark-matter"
+
+    config ADSB_DEMO_TRAFFIC
+        bool "Show labelled demo traffic while no RTL-SDR is attached"
+        default y
+
+endmenu

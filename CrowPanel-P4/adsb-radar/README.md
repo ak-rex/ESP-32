@@ -1,0 +1,132 @@
+# adsb-radar
+
+A standalone ADS-B aircraft radar for the CrowPanel Advanced 10.1" ESP32-P4. An RTL-SDR dongle plugs straight into the panel's USB port; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC, Pi or network needed.
+
+## What you see
+
+- **Radar (left, 600x600):** north-up scope over an offline map from the SD card, three range rings labelled in nautical miles, each plane as an arrow pointing along its track with its callsign and flight level. Planes not heard for 20 s are dimmed.
+- **Panel (right):** receiver and tuner, aircraft count, messages per second, total messages, sample rate and decoder CPU, then the 14 nearest aircraft (flight, altitude, speed, distance).
+- **ZOOM + / -** (top left): one map zoom level per press.
+- **GAIN + / -** (next to zoom): steps through the tuner's gain table. The value is shown under the buttons (`--` when no dongle is connected). It starts at maximum gain; turn it down if a good outdoor antenna overloads the receiver (lots of bad messages, few good ones).
+- **Tap a plane:** highlights it, moves it to the top of the table and shows a detail line (callsign, ICAO address, flight level, speed, track, climb rate, distance). Tap empty map to clear.
+- With no dongle attached it shows labelled DEMO traffic so you can check the screen.
+
+## What you need
+
+- CrowPanel Advanced 10.1" ESP32-P4 (V1.2)
+- An RTL-SDR dongle (RTL2832U with an R820T/R828D, E4000, FC0012, FC0013 or FC2580 tuner). Tested with a HackerGadgets Mini-RTLSDR (R820T).
+- A **powered USB hub** between the panel and the dongle. The panel's native USB-C port (J16) doesn't supply 5 V. See the [board README](../README.md).
+- A 1090 MHz antenna. The small whip that comes with most dongles works indoors but only out to roughly 20-60 nm; a proper 1090 antenna up high with a clear view of the horizon gets 150-250 nm.
+- A microSD card (FAT32) for the map tiles. The radar works without one, just with no map.
+
+Plug the dongle into the hub, the hub into J16, and power/flash through the "UART" USB-C port (J1). The dongle can be unplugged and plugged back in while it runs. If the hub doesn't come up after a reset, the firmware power cycles the USB port by itself (up to 3 times).
+
+## Map tiles
+
+The map is standard XYZ PNG tiles (256x256, Web Mercator) read from the SD card at:
+
+```
+/maps/<style>/<zoom>/<x>/<y>.png
+```
+
+The firmware uses the style folder named in the config (`dark-matter` by default). If that folder isn't there it uses the first folder it finds in `/maps`. It picks the zoom that fits the range rings; if that zoom isn't on the card it stretches the deepest level it has.
+
+### Starter packs (whole world, zoom 1-6)
+
+Ready-made packs from AK-REX, the same ones the Meshtastic device UI uses:
+
+| Style | Download |
+|---|---|
+| Atlas | https://images.ak-rex.com/download/atlas.zip |
+| Dark Matter (brown) | https://images.ak-rex.com/download/dark-matter-brown.zip |
+| OSM | https://images.ak-rex.com/download/osm.zip |
+| Positron | https://images.ak-rex.com/download/positron.zip |
+
+They already contain the `maps/<style>/` folders: unzip them to the root of the SD card. They only go to zoom 6 (about 2.4 km per pixel), so at radar ranges the map is stretched and blurry. Good for a first test, but get detail tiles for your area too.
+
+### Detail tiles for your area (zoom 7-10)
+
+The radar normally sits at zoom 8-10, so for a sharp map download your own area from Oxed's tile downloader:
+
+1. Go to https://download.tiles.coalition.space (free, runs in the browser, no account).
+2. Pick a style (OSM Bright, Dark Matter, Positron or Toner).
+3. Pick your area (draw a box or choose a region, for example a US state) and zoom levels 0 to 10. A whole state at 0-10 is only a few hundred tiles.
+4. The zip has the `<zoom>/<x>/<y>.png` folders at its root. Make a folder for the style on the card and unzip into it, for example `/maps/dark-matter/`.
+
+Keep the style folder name matching `ADSB_MAP_STYLE` (or leave only one style on the card). Zoom 11-12 also works if you download it; the zoom buttons go from 3 to 12.
+
+Map credits are shown in the corner of the radar for the known styles. Map data is (c) OpenStreetMap contributors; check the style's own terms before sharing tiles.
+
+## Settings
+
+`idf.py menuconfig` -> **CrowPanel ADS-B** (the prebuilt bin uses these defaults):
+
+| Setting | Default | What it does |
+|---|---|---|
+| `ADSB_HOME_LAT_E6` / `ADSB_HOME_LON_E6` | 0 / 0 | Your location x 1,000,000 (e.g. 28.5 -> 28500000). With 0/0 the radar centres on the traffic it hears and re-centres as it moves; with a location it stays fixed on home |
+| `ADSB_RANGE_NM` | 60 | Range used to pick the starting zoom (the radar starts one level closer than this range) |
+| `ADSB_MAP_STYLE` | dark-matter | Style folder under `/maps` on the SD card |
+| `ADSB_DEMO_TRAFFIC` | y | Show DEMO planes while no dongle is attached |
+
+## Flash the prebuilt firmware
+
+`adsb-radar.bin` is the whole firmware in one file (bootloader, partition table and app), built with the default settings below. Flash it at address 0x0 over the "UART" USB-C port (J1):
+
+```
+pip install esptool
+esptool.py --chip esp32p4 -p /dev/ttyUSB0 -b 460800 write_flash 0x0 adsb-radar.bin
+```
+
+Or with no install, from Chrome or Edge: open https://espressif.github.io/esptool-js/, connect at 460800, add `adsb-radar.bin` at offset `0x0` and press Program. Press reset when it's done.
+
+To change the settings (home location, range, map style) build it yourself instead.
+
+## Build and flash
+
+Needs ESP-IDF 5.5 or newer. The first build downloads LVGL, the display, touch and LVGL port components into `managed_components/`.
+
+```
+. ~/esp/esp-idf/export.sh
+cd adsb-radar
+idf.py set-target esp32p4
+idf.py build
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+If the screen stays black after flashing, press reset. See the [board README](../README.md).
+
+## Serial log
+
+Every second the log prints a line like:
+
+```
+STREAM: 3.99 MB/s (1.997 MS/s of 2.000) blocks=10708 short=0 decode_cpu=27% frames=1235 fixed=233 positions=382 ...
+```
+
+`MB/s` should sit at about 4.0 and `short` at 0 (no dropped USB blocks). `frames` are good ADS-B messages, `fixed` the ones repaired by the 1-bit CRC fix, `positions` decoded positions. At boot it also prints a decoder benchmark (1 s of synthetic signal: 100 of 100 frames, about 27% of one core).
+
+## Decoder test on a PC
+
+The ADS-B decoder is plain C with no ESP dependencies and has a host test against known reference messages:
+
+```
+gcc -Icomponents/adsb/include components/adsb/adsb.c test/adsb_test.c -lm -o /tmp/adsb_test
+/tmp/adsb_test
+```
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `main/main.c` | Starts everything; the RTL-SDR task (tune to 1090 MHz, 2 MS/s, gain, stream) and the stats |
+| `main/ui.c` | LVGL radar, map tiles, zoom/gain buttons, aircraft table and tap selection |
+| `main/display.c` | Display (EK79007, MIPI DSI), backlight and GT911 touch bring-up |
+| `main/sdcard.c` | microSD mount at `/sdcard` |
+| `components/adsb` | ADS-B decoder: demodulator, CRC-24 with 1-bit repair, DF17/18 callsign, altitude, CPR position, velocity, aircraft table |
+| `components/librtlsdr` | librtlsdr from the rtl-sdr-blog fork (commit `aed0ea1`, unchanged) plus `libusb_esp.c` / `libusb.h` / `rtlsdr_usb.h`: the small libusb layer on top of the ESP-IDF USB host that lets librtlsdr run on the P4 |
+| `test/adsb_test.c` | Host test for the decoder |
+| `adsb-radar.bin` | Prebuilt firmware, flash at 0x0 |
+
+## Licence
+
+`components/librtlsdr` is GPL-2.0 (see its `COPYING`), so firmware built from this project is GPL-2.0.
