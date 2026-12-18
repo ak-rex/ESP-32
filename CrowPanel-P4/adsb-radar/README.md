@@ -37,7 +37,7 @@ To check yours: the version is printed on the board, or flash either bin and loo
 
 | Part | Link |
 |---|---|
-| CrowPanel Advanced 10.1" ESP32-P4 (V1.2) | [Elecrow](https://www.elecrow.com/crowpanel-advanced-10-1inch-esp32-p4-hmi-ai-display-1024x600-ips-touch-screen-wifi-6.html) |
+| CrowPanel Advanced 10.1" ESP32-P4 (V1.2) | [Elecrow](https://www.elecrow.com/crowpanel-advanced-10-1inch-esp32-p4-hmi-ai-display-1024x600-ips-touch-screen-wifi-6.html?idd=5) |
 | Hacker Gadgets Mini RTL-SDR dongle (R820T) | [Hacker Gadgets](https://hackergadgets.com/products/mini-rtl-sdr-dongle) |
 | Sabrent 4-port powered USB hub | [Amazon](https://www.amazon.com/dp/B00TPMEOYM) |
 
