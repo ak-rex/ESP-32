@@ -31,8 +31,8 @@
 #define BUF_LEN (64 * 1024)
 #define BENCH_FRAMES 100
 #define DEMO_PLANES 9
-#define DEMO_LAT 28.0
-#define DEMO_LON -81.5
+#define DEMO_LAT 40.7
+#define DEMO_LON -74.0
 #define AGENT "adsb-radar-crowpanel/" VERSION " (+https://github.com/ak-rex)"
 
 static const char *TAG = "adsb";

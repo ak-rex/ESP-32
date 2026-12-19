@@ -2,7 +2,7 @@
 
 A standalone ADS-B aircraft radar for the CrowPanel Advanced ESP32-P4 (7", 9" and 10.1"). An RTL-SDR dongle connects to the panel's own USB port through a powered hub; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC or Pi needed. Wi-Fi (through the panel's ESP32-C6) is optional: it adds plane photos and details, downloads map tiles as you need them, and serves the decoded messages to other ADS-B software.
 
-**Version 0.6**, the same as the [Linux app](https://github.com/ak-rex/adsb-radar): both share the radar screen, Settings and the feed code. The version is on the About page and in the boot log (`App version: 0.6`).
+**Version 0.7**, the same as the [Linux app](https://github.com/ak-rex/adsb-radar): both share the radar screen, Settings and the feed code. The version is on the About page and in the boot log (`App version: 0.7`).
 
 ![adsb-radar running on a CrowPanel Advanced 10.1" with 13 aircraft](screenshot.png)
 
@@ -117,7 +117,7 @@ The firmware uses the style folder named in the config (`dark-matter` by default
 
 With Wi-Fi up the map fills itself in: any tile that's on screen but not on the card is downloaded and saved in the same `/maps/<style>/<zoom>/<x>/<y>.png` layout, so the card works offline next time. Only the tiles on screen are fetched, never whole areas. The note in the bottom corner says `downloading` while it works.
 
-- **No map on the card:** it makes `/maps/osm/` and uses [OpenStreetMap](https://www.openstreetmap.org)'s own tiles, drawn dimmed so the planes stand out. Nothing to set up: flash, put in an SD card, join Wi-Fi.
+- **No map on the card:** it makes `/maps/osm/` and uses [OpenStreetMap](https://www.openstreetmap.org)'s own tiles, drawn slightly darkened; the planes and the labels on the map have dark outlines so they stay readable. Nothing to set up: flash, put in an SD card, join Wi-Fi.
 - **Dark Matter and Positron:** CARTO's tiles now need an API key. It's free (no account, non-commercial use) from https://carto.com/basemaps/apikey. Put the key on the first line of a file called `carto-key.txt` in the root of the SD card and the `dark-matter` and `positron` styles download too. The key is yours only: don't put it in a build you share.
 - **Any other style** (and any tiles you copied to the card yourself) is used as it is and never downloaded or changed.
 
@@ -160,7 +160,7 @@ Map credits are shown in the corner of the radar for the known styles. Map data 
 
 | Setting | Default | What it does |
 |---|---|---|
-| `ADSB_HOME_LAT_E6` / `ADSB_HOME_LON_E6` | 0 / 0 | Your location x 1,000,000 (e.g. 28.5 -> 28500000). With 0/0 the radar centres on the traffic it hears and re-centres as it moves; with a location it stays fixed on home |
+| `ADSB_HOME_LAT_E6` / `ADSB_HOME_LON_E6` | 0 / 0 | Your location x 1,000,000 (e.g. 40.7 -> 40700000). With 0/0 the radar centres on the traffic it hears and re-centres as it moves; with a location it stays fixed on home |
 | `ADSB_RANGE_NM` | 60 | Range used to pick the starting zoom (the radar starts one level closer than this range) |
 | `ADSB_MAP_STYLE` | dark-matter | Style folder under `/maps` on the SD card |
 | `ADSB_DEMO_TRAFFIC` | y | Show DEMO planes while no dongle is attached |
@@ -277,4 +277,4 @@ gcc -Icomponents/adsb/include components/adsb/beast_codec.c test/beast_test.c -o
 - Photos: [Planespotters.net](https://www.planespotters.net); each photo shows its photographer.
 - Maps: (c) OpenStreetMap contributors; Dark Matter and Positron (c) CARTO. The credit for the style in use is shown in the corner of the radar.
 
-What leaves the panel: the 24-bit ICAO address of a plane you tap (to Planespotters), the coordinates of map tiles on screen (to OpenStreetMap or CARTO), and the database download from GitHub. Each request identifies itself as `adsb-radar-crowpanel/0.6`. Nothing else is sent, and nothing at all without Wi-Fi.
+What leaves the panel: the 24-bit ICAO address of a plane you tap (to Planespotters), the coordinates of map tiles on screen (to OpenStreetMap or CARTO), and the database download from GitHub. Each request identifies itself as `adsb-radar-crowpanel/0.7`. Nothing else is sent, and nothing at all without Wi-Fi.
