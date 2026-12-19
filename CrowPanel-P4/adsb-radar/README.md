@@ -2,16 +2,17 @@
 
 A standalone ADS-B aircraft radar for the CrowPanel Advanced ESP32-P4 (7", 9" and 10.1"). An RTL-SDR dongle connects to the panel's own USB port through a powered hub; the P4 streams 2 MS/s from it, decodes the 1090 MHz signals itself and draws the planes on a map. No PC or Pi needed. Wi-Fi (through the panel's ESP32-C6) is optional: it adds plane photos and details, downloads map tiles as you need them, and serves the decoded messages to other ADS-B software.
 
-**Version 0.5**, the same as the [Linux app](https://github.com/ak-rex/adsb-radar): both share the radar screen, Settings and the feed code. The version is on the About page and in the boot log (`App version: 0.5`).
+**Version 0.6**, the same as the [Linux app](https://github.com/ak-rex/adsb-radar): both share the radar screen, Settings and the feed code. The version is on the About page and in the boot log (`App version: 0.6`).
 
 ![adsb-radar running on a CrowPanel Advanced 10.1" with 13 aircraft](screenshot.png)
 
 ## What you see
 
-- **Radar (left, 600x600):** north-up scope over an offline map from the SD card, three range rings labelled in nautical miles, each plane as an arrow pointing along its track with its callsign and flight level. Planes not heard for 20 s are dimmed.
+- **Radar (left, 600x600):** north-up scope over an offline map from the SD card, three range rings labelled in nautical miles, each plane as an arrow pointing along its track with its callsign and flight level. Planes not heard for 20 s are dimmed. It centres on the middle of the traffic (the median plane position, settling once five planes are heard), so one far-away plane doesn't pull the map off.
 - **Panel (right):** receiver and tuner, aircraft count, messages per second, total messages, sample rate and decoder CPU, then the 14 nearest aircraft (flight, altitude, speed, distance).
 - **Settings button** (top right): shows the network it's on (or `Wi-Fi: set up`) and opens Settings: feed in, feed out, Wi-Fi and About.
 - **ZOOM + / -** (top left): one map zoom level per press.
+- **Drag the map** to move it. The centre stops following the planes (the bottom line says `PANNED`) and **RE-CENTRE** appears under the buttons to go back to following them. Distances are from the centre of the map.
 - **GAIN + / -** (next to zoom): steps through the tuner's gain table. The value is shown under the buttons (`--` when no dongle is connected). It starts at maximum gain; turn it down if a good outdoor antenna overloads the receiver (lots of bad messages, few good ones).
 - **Tap a plane:** highlights it, moves it to the top of the table and opens its card: a photo, registration, type, operator and year from the aircraft database, and live data (altitude, GNSS altitude, ground speed, airspeed, heading, track, climb rate, squawk, category, signal, messages, distance and bearing, plus the autopilot's selected altitude and heading when the plane sends them). Tap empty map to clear.
 - With no dongle attached it shows labelled DEMO traffic so you can check the screen.
@@ -276,4 +277,4 @@ gcc -Icomponents/adsb/include components/adsb/beast_codec.c test/beast_test.c -o
 - Photos: [Planespotters.net](https://www.planespotters.net); each photo shows its photographer.
 - Maps: (c) OpenStreetMap contributors; Dark Matter and Positron (c) CARTO. The credit for the style in use is shown in the corner of the radar.
 
-What leaves the panel: the 24-bit ICAO address of a plane you tap (to Planespotters), the coordinates of map tiles on screen (to OpenStreetMap or CARTO), and the database download from GitHub. Each request identifies itself as `adsb-radar-crowpanel/0.5`. Nothing else is sent, and nothing at all without Wi-Fi.
+What leaves the panel: the 24-bit ICAO address of a plane you tap (to Planespotters), the coordinates of map tiles on screen (to OpenStreetMap or CARTO), and the database download from GitHub. Each request identifies itself as `adsb-radar-crowpanel/0.6`. Nothing else is sent, and nothing at all without Wi-Fi.
