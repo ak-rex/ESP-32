@@ -3,6 +3,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "driver/uart.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "lvgl.h"
 #include "esp_lvgl_port.h"
@@ -98,5 +99,6 @@ void shot_start(void)
 		ESP_LOGW("shot", "uart driver install failed, no screenshots");
 		return;
 	}
-	xTaskCreatePinnedToCore(shot_task, "shot", 32768, NULL, 2, NULL, 0);
+	if (xTaskCreatePinnedToCoreWithCaps(shot_task, "shot", 32768, NULL, 2, NULL, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
+		ESP_LOGW("shot", "no memory for the shot task, no screenshots");
 }

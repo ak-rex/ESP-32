@@ -10,13 +10,20 @@
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_random.h"
+#include "esp_lvgl_port.h"
 #include "rtl-sdr.h"
 #include "rtlsdr_usb.h"
 #include "adsb.h"
+#include "beast.h"
+#include "details.h"
+#include "tiles.h"
 #include "display.h"
 #include "sdcard.h"
+#include "settings_ui.h"
 #include "shot.h"
 #include "ui.h"
+#include "wifi.h"
+#include "wifi_ui.h"
 
 #define ADSB_FREQ_HZ 1090000000
 #define SAMPLE_RATE 2000000
@@ -26,11 +33,13 @@
 #define DEMO_PLANES 9
 #define DEMO_LAT 28.0
 #define DEMO_LON -81.5
+#define AGENT "adsb-radar-crowpanel/" VERSION " (+https://github.com/ak-rex)"
 
 static const char *TAG = "adsb";
 static rtlsdr_dev_t *s_dev;
 static adsb_ctx_t s_adsb;
 static SemaphoreHandle_t s_adsb_lock;
+static bool s_from_net;
 static char s_source[64] = "waiting for RTL-SDR on USB-C";
 static volatile bool s_streaming;
 
@@ -125,7 +134,16 @@ static int snapshot(ui_plane_t *out, int max, ui_status_t *st)
 	int n = 0;
 
 	memset(st, 0, sizeof(*st));
-	snprintf(st->source, sizeof(st->source), "%s", s_source);
+	bool feed = beast_in_up();
+	if (feed && s_streaming) {
+		snprintf(st->source, sizeof(st->source), "%.36s + Beast feed", s_source);
+	} else if (feed) {
+		char f[80];
+		beast_in_status(f, sizeof(f));
+		snprintf(st->source, sizeof(st->source), "Beast feed %.52s", f);
+	} else {
+		snprintf(st->source, sizeof(st->source), "%s", s_source);
+	}
 	st->streaming = s_streaming;
 	if (s_streaming && s_gain_count > 0 && s_gain_idx >= 0) {
 		st->has_gain = true;
@@ -158,6 +176,28 @@ static int snapshot(ui_plane_t *out, int max, ui_status_t *st)
 		p->track_deg = a->track_deg;
 		p->vrate_fpm = a->vrate_fpm;
 		p->age_s = (int)((now - a->last_ms) / 1000);
+		p->messages = a->messages;
+		memcpy(p->category, a->category, sizeof(p->category));
+		p->has_gnss_alt = a->has_gnss_alt;
+		p->gnss_alt_ft = a->gnss_alt_ft;
+		p->has_squawk = a->has_squawk;
+		p->squawk = a->squawk;
+		p->emergency = a->emergency;
+		p->has_airspeed = a->has_airspeed;
+		p->airspeed_kt = a->airspeed_kt;
+		p->tas = a->tas;
+		p->has_heading = a->has_heading;
+		p->heading_deg = a->heading_deg;
+		p->has_nav_alt = a->has_nav_alt;
+		p->nav_alt_ft = a->nav_alt_ft;
+		p->has_nav_hdg = a->has_nav_hdg;
+		p->nav_hdg_deg = a->nav_hdg_deg;
+		p->has_qnh = a->has_qnh;
+		p->qnh_hpa = a->qnh_hpa;
+		p->has_nav_modes = a->has_nav_modes;
+		p->nav_modes = a->nav_modes;
+		p->has_rssi = a->signal > 0;
+		p->rssi_db = a->signal > 0 ? 10.0 * log10(a->signal / ADSB_FULL_SCALE) : 0;
 	}
 	uint32_t frames = s_adsb.stats.crc_ok;
 	xSemaphoreGive(s_adsb_lock);
@@ -165,11 +205,51 @@ static int snapshot(ui_plane_t *out, int max, ui_status_t *st)
 	st->frames_per_s = (uint32_t)((frames - last_frames) / secs);
 	last_frames = frames;
 
-	if (!s_streaming && n == 0 && CONFIG_ADSB_DEMO_TRAFFIC) {
+	wifi_info_t w;
+	wifi_info(&w);
+	st->has_net = true;
+	st->net_up = w.state == WIFI_UP;
+	switch (w.state) {
+	case WIFI_UP:
+		snprintf(st->net, sizeof(st->net), "%s", w.ssid);
+		break;
+	case WIFI_CONNECTING:
+		snprintf(st->net, sizeof(st->net), "joining...");
+		break;
+	case WIFI_FAILED:
+		snprintf(st->net, sizeof(st->net), "Wi-Fi: retrying");
+		break;
+	case WIFI_NOT_SET:
+		snprintf(st->net, sizeof(st->net), "Wi-Fi: set up");
+		break;
+	default:
+		snprintf(st->net, sizeof(st->net), "Wi-Fi off");
+		break;
+	}
+
+	if (!s_streaming && !feed && n == 0 && CONFIG_ADSB_DEMO_TRAFFIC) {
 		st->demo = true;
 		n = demo_planes(out, max);
 	}
 	return n;
+}
+
+static void on_frame(const uint8_t *msg, int bits, void *arg)
+{
+	const adsb_ctx_t *ctx = arg;
+	if (!s_from_net)
+		beast_frame(msg, bits, ctx->cur_signal);
+}
+
+static void feed_frame(const uint8_t *msg, int bits, uint8_t sig)
+{
+	double level = sig / 255.0;
+	xSemaphoreTake(s_adsb_lock, portMAX_DELAY);
+	s_from_net = true;
+	s_adsb.cur_signal = level * level * ADSB_FULL_SCALE;
+	adsb_handle_frame(&s_adsb, msg, bits, now_ms());
+	s_from_net = false;
+	xSemaphoreGive(s_adsb_lock);
 }
 
 static void stats_task(void *arg)
@@ -345,11 +425,46 @@ void app_main(void)
 {
 	s_adsb_lock = xSemaphoreCreateMutex();
 	adsb_init(&s_adsb);
+	s_adsb.on_frame = on_frame;
+	s_adsb.on_frame_arg = &s_adsb;
 	sdcard_mount();
 	display_start();
-	ui_start(snapshot, gain_step);
+	ui_config_t cfg = {
+		.range_nm = CONFIG_ADSB_RANGE_NM,
+		.home_set = CONFIG_ADSB_HOME_LAT_E6 != 0 || CONFIG_ADSB_HOME_LON_E6 != 0,
+		.home_lat = CONFIG_ADSB_HOME_LAT_E6 / 1e6,
+		.home_lon = CONFIG_ADSB_HOME_LON_E6 / 1e6,
+		.settings_open = settings_ui_open,
+		.tile_source = tiles_source,
+		.tile_carto = tiles_carto,
+		.tile_want = tiles_want,
+		.tile_landed = tiles_landed,
+	};
+	snprintf(cfg.maps_dir, sizeof(cfg.maps_dir), "%s/maps", SDCARD_MOUNT);
+	snprintf(cfg.style, sizeof(cfg.style), "%s", CONFIG_ADSB_MAP_STYLE);
+	tiles_start(AGENT, SDCARD_MOUNT "/maps", SDCARD_MOUNT "/carto-key.txt");
+	settings_hooks_t hooks = {
+		.app = "adsb-radar " VERSION " for the CrowPanel ESP32-P4",
+		.feed_get = beast_in_get,
+		.feed_set = beast_in_set,
+		.feed_status = beast_in_status,
+		.out_get = beast_out_on,
+		.out_set = beast_out_set,
+		.out_status = beast_out_status,
+		.wifi_open = wifi_ui_open,
+		.wifi_status = wifi_ui_status,
+	};
+	settings_ui_init(&hooks);
+	lvgl_port_lock(0);
+	ui_start(&cfg, snapshot, gain_step);
+	lvgl_port_unlock();
 	shot_start();
 	ESP_ERROR_CHECK(rtlsdr_usb_start());
-	xTaskCreatePinnedToCore(stats_task, "stats", 4096, NULL, 3, NULL, 0);
-	xTaskCreatePinnedToCore(sdr_task, "sdr", 16384, NULL, 8, NULL, 1);
+	wifi_start();
+	beast_start(feed_frame);
+	details_start(AGENT);
+	if (xTaskCreatePinnedToCore(stats_task, "stats", 4096, NULL, 3, NULL, 0) != pdPASS)
+		ESP_LOGE(TAG, "no memory for the stats task");
+	if (xTaskCreatePinnedToCoreWithCaps(sdr_task, "sdr", 16384, NULL, 8, NULL, 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS)
+		ESP_LOGE(TAG, "no memory for the receiver task");
 }

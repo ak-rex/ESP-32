@@ -143,8 +143,38 @@ bool adsb_cpr_global(uint32_t lat_even, uint32_t lon_even, uint32_t lat_odd, uin
 	return true;
 }
 
-static void decode_ident(adsb_aircraft_t *a, const uint8_t *me)
+int adsb_ac13_ft(uint32_t ac)
 {
+	if (ac == 0 || (ac & 0x40) || !(ac & 0x10))
+		return -100000;
+	uint32_t n = ((ac & 0x1F80) >> 2) | ((ac & 0x20) >> 1) | (ac & 0x0F);
+	return (int)n * 25 - 1000;
+}
+
+int adsb_id13_squawk(uint32_t id)
+{
+	int a = ((id & 0x80) ? 4 : 0) | ((id & 0x200) ? 2 : 0) | ((id & 0x800) ? 1 : 0);
+	int b = ((id & 0x02) ? 4 : 0) | ((id & 0x08) ? 2 : 0) | ((id & 0x20) ? 1 : 0);
+	int c = ((id & 0x100) ? 4 : 0) | ((id & 0x400) ? 2 : 0) | ((id & 0x1000) ? 1 : 0);
+	int d = ((id & 0x01) ? 4 : 0) | ((id & 0x04) ? 2 : 0) | ((id & 0x10) ? 1 : 0);
+	return a * 1000 + b * 100 + c * 10 + d;
+}
+
+static void note_signal(adsb_ctx_t *ctx, adsb_aircraft_t *a)
+{
+	if (ctx->cur_signal <= 0)
+		return;
+	a->signal = a->signal > 0 ? a->signal * 0.75 + ctx->cur_signal * 0.25 : ctx->cur_signal;
+}
+
+static void decode_ident(adsb_aircraft_t *a, const uint8_t *me, int tc)
+{
+	int ca = (int)bits_at(me, 5, 3);
+	if (ca) {
+		a->category[0] = (char)('A' + (4 - tc));
+		a->category[1] = (char)('0' + ca);
+		a->category[2] = 0;
+	}
 	char cs[9];
 	for (int i = 0; i < 8; i++)
 		cs[i] = s_charset[bits_at(me, 8 + i * 6, 6)];
@@ -162,6 +192,10 @@ static void decode_position(adsb_ctx_t *ctx, adsb_aircraft_t *a, const uint8_t *
 		a->altitude_ft = (int)n * 25 - 1000;
 		a->has_alt = true;
 	}
+	if (tc >= 20 && tc <= 22 && alt) {
+		a->gnss_alt_ft = (int)lround(alt * 3.28084);
+		a->has_gnss_alt = true;
+	}
 	int odd = (int)bits_at(me, 21, 1);
 	a->cpr_lat[odd] = bits_at(me, 22, 17);
 	a->cpr_lon[odd] = bits_at(me, 39, 17);
@@ -178,11 +212,40 @@ static void decode_position(adsb_ctx_t *ctx, adsb_aircraft_t *a, const uint8_t *
 	}
 }
 
+static void decode_vrate_gnss(adsb_aircraft_t *a, const uint8_t *me)
+{
+	int dsign = (int)bits_at(me, 48, 1);
+	int diff = (int)bits_at(me, 49, 7);
+	if (diff && a->has_alt) {
+		a->gnss_alt_ft = a->altitude_ft + (diff - 1) * 25 * (dsign ? -1 : 1);
+		a->has_gnss_alt = true;
+	}
+}
+
 static void decode_velocity(adsb_aircraft_t *a, const uint8_t *me)
 {
 	int st = (int)bits_at(me, 5, 3);
+	if (st == 3 || st == 4) {
+		if (bits_at(me, 13, 1)) {
+			a->heading_deg = bits_at(me, 14, 10) * 360.0 / 1024.0;
+			a->has_heading = true;
+		}
+		int as = (int)bits_at(me, 25, 10);
+		if (as) {
+			a->airspeed_kt = (as - 1) * (st == 4 ? 4 : 1);
+			a->tas = bits_at(me, 24, 1) != 0;
+			a->has_airspeed = true;
+		}
+		int svr = (int)bits_at(me, 36, 1);
+		int vr = (int)bits_at(me, 37, 9);
+		if (vr)
+			a->vrate_fpm = (vr - 1) * 64 * (svr ? -1 : 1);
+		decode_vrate_gnss(a, me);
+		return;
+	}
 	if (st != 1 && st != 2)
 		return;
+	decode_vrate_gnss(a, me);
 	int sew = (int)bits_at(me, 13, 1);
 	int vew = (int)bits_at(me, 14, 10);
 	int sns = (int)bits_at(me, 24, 1);
@@ -201,6 +264,87 @@ static void decode_velocity(adsb_aircraft_t *a, const uint8_t *me)
 	a->has_vel = true;
 }
 
+static void decode_status(adsb_aircraft_t *a, const uint8_t *me)
+{
+	if (bits_at(me, 5, 3) != 1)
+		return;
+	a->emergency = (int)bits_at(me, 8, 3);
+	uint32_t id = bits_at(me, 11, 13);
+	if (id) {
+		a->squawk = adsb_id13_squawk(id);
+		a->has_squawk = true;
+	}
+}
+
+static void decode_target(adsb_aircraft_t *a, const uint8_t *me)
+{
+	if (bits_at(me, 5, 2) != 1)
+		return;
+	int alt = (int)bits_at(me, 9, 11);
+	if (alt) {
+		a->nav_alt_ft = (alt - 1) * 32;
+		a->has_nav_alt = true;
+	}
+	int baro = (int)bits_at(me, 20, 9);
+	if (baro) {
+		a->qnh_hpa = 800.0 + (baro - 1) * 0.8;
+		a->has_qnh = true;
+	}
+	if (bits_at(me, 29, 1)) {
+		a->nav_hdg_deg = bits_at(me, 30, 9) * 180.0 / 256.0;
+		a->has_nav_hdg = true;
+	}
+	if (bits_at(me, 46, 1)) {
+		uint8_t m = 0;
+		if (bits_at(me, 47, 1))
+			m |= ADSB_NAV_AP;
+		if (bits_at(me, 48, 1))
+			m |= ADSB_NAV_VNAV;
+		if (bits_at(me, 49, 1))
+			m |= ADSB_NAV_ALTHOLD;
+		if (bits_at(me, 51, 1))
+			m |= ADSB_NAV_APPROACH;
+		if (bits_at(me, 52, 1))
+			m |= ADSB_NAV_TCAS;
+		if (bits_at(me, 53, 1))
+			m |= ADSB_NAV_LNAV;
+		a->nav_modes = m;
+		a->has_nav_modes = true;
+	}
+}
+
+static bool handle_modes(adsb_ctx_t *ctx, const uint8_t *msg, int df, int bits, int64_t now_ms)
+{
+	int pb = bits - 24;
+	uint32_t parity = bits_at(msg, pb, 24);
+	uint32_t icao = adsb_crc24(msg, bits) ^ parity;
+	adsb_aircraft_t *a = find_aircraft(ctx, icao, now_ms, false);
+	if (!a)
+		return false;
+	uint32_t field = bits_at(msg, 19, 13);
+	if (df == 4 || df == 20) {
+		int ft = adsb_ac13_ft(field);
+		if (ft > -100000 && !a->has_alt) {
+			a->altitude_ft = ft;
+			a->has_alt = true;
+		}
+	} else if (field & 0x1FBF) {
+		int sq = adsb_id13_squawk(field);
+		if (sq == a->squawk_seen) {
+			a->squawk = sq;
+			a->has_squawk = true;
+		}
+		a->squawk_seen = sq;
+	}
+	ctx->stats.modes++;
+	if (ctx->on_frame)
+		ctx->on_frame(msg, bits, ctx->on_frame_arg);
+	a->last_ms = now_ms;
+	a->messages++;
+	note_signal(ctx, a);
+	return true;
+}
+
 static int fix_single_bit(uint8_t *msg, uint32_t syndrome)
 {
 	for (int b = 5; b < ADSB_LONG_BITS; b++) {
@@ -217,6 +361,10 @@ bool adsb_handle_frame(adsb_ctx_t *ctx, const uint8_t *in, int bits, int64_t now
 	uint8_t msg[14];
 	int df = in[0] >> 3;
 
+	if ((df == 4 || df == 5) && bits == ADSB_SHORT_BITS)
+		return handle_modes(ctx, in, df, bits, now_ms);
+	if ((df == 20 || df == 21) && bits == ADSB_LONG_BITS)
+		return handle_modes(ctx, in, df, bits, now_ms);
 	if (bits != ADSB_LONG_BITS || (df != 17 && df != 18))
 		return false;
 	memcpy(msg, in, sizeof(msg));
@@ -239,12 +387,17 @@ bool adsb_handle_frame(adsb_ctx_t *ctx, const uint8_t *in, int bits, int64_t now
 	int tc = me[0] >> 3;
 	a->last_ms = now_ms;
 	a->messages++;
+	note_signal(ctx, a);
 	if (tc >= 1 && tc <= 4)
-		decode_ident(a, me);
+		decode_ident(a, me, tc);
 	else if ((tc >= 9 && tc <= 18) || (tc >= 20 && tc <= 22))
 		decode_position(ctx, a, me, tc, now_ms);
 	else if (tc == 19)
 		decode_velocity(a, me);
+	else if (tc == 28)
+		decode_status(a, me);
+	else if (tc == 29)
+		decode_target(a, me);
 	return true;
 }
 
@@ -278,7 +431,13 @@ static void demod(adsb_ctx_t *ctx, int count, int64_t now_ms)
 				msg[b >> 3] |= (uint8_t)(0x80 >> (b & 7));
 		}
 		int bits = adsb_frame_bits(msg);
-		if (adsb_handle_frame(ctx, msg, bits, now_ms))
+		uint32_t sum = 0;
+		for (int b = 0; b < bits; b++)
+			sum += p[2 * b] > p[2 * b + 1] ? p[2 * b] : p[2 * b + 1];
+		ctx->cur_signal = (double)sum / bits;
+		bool ok = adsb_handle_frame(ctx, msg, bits, now_ms);
+		ctx->cur_signal = 0;
+		if (ok)
 			i += ADSB_PREAMBLE_SAMPLES + bits * 2 - 1;
 	}
 }

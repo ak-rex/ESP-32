@@ -69,7 +69,7 @@ lv_display_t *display_start(void)
 		.dpi_clock_freq_mhz = 51,
 		.virtual_channel = 0,
 		.pixel_format = LCD_COLOR_PIXEL_FORMAT_RGB565,
-		.num_fbs = 1,
+		.num_fbs = 2,
 		.video_timing = {
 			.h_size = DISPLAY_W,
 			.v_size = DISPLAY_H,
@@ -108,18 +108,19 @@ lv_display_t *display_start(void)
 	const lvgl_port_display_cfg_t disp_cfg = {
 		.io_handle = io,
 		.panel_handle = panel,
-		.buffer_size = DISPLAY_W * 100,
+		.buffer_size = DISPLAY_W * DISPLAY_H,
 		.double_buffer = true,
 		.hres = DISPLAY_W,
 		.vres = DISPLAY_H,
 		.color_format = LV_COLOR_FORMAT_RGB565,
 		.flags = {
 			.buff_spiram = true,
+			.direct_mode = true,
 		},
 	};
 	const lvgl_port_display_dsi_cfg_t dsi_cfg = {
 		.flags = {
-			.avoid_tearing = false,
+			.avoid_tearing = true,
 		},
 	};
 	lv_display_t *disp = lvgl_port_add_disp_dsi(&disp_cfg, &dsi_cfg);
