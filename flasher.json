@@ -1,0 +1,23 @@
+[
+  {
+    "board": "CrowPanel-P4",
+    "boardNote": "Elecrow CrowPanel Advanced 7\", 9\" and 10.1\" (ESP32-P4)",
+    "firmware": [
+      {
+        "name": "adsb-radar",
+        "manifest": "CrowPanel-P4/adsb-radar/manifest.json",
+        "tags": ["ADS-B", "RTL-SDR"],
+        "description": "Live aircraft radar from an RTL-SDR dongle on the panel's own USB port, through a powered hub. Map tiles, plane photos and details over Wi-Fi, Beast feed in and out.",
+        "notes": [
+          "Plug into the USB-C port marked UART (J1).",
+          "V1.x and V2.0 boards are told apart by the chip, so the right build is picked for you.",
+          "Flashing clears the saved Wi-Fi and feed address. The SD card is not touched.",
+          "If the screen stays black after flashing, press reset."
+        ],
+        "links": [
+          { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CrowPanel-P4/adsb-radar" }
+        ]
+      }
+    ]
+  }
+]

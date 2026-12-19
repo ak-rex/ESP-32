@@ -1,0 +1,20 @@
+{
+  "name": "adsb-radar for the CrowPanel-P4",
+  "version": "0.7",
+  "funding_url": "https://ak-rex.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-P4",
+      "chipVariant": "rev0",
+      "improv": false,
+      "parts": [{ "path": "adsb-radar.bin", "offset": 0 }]
+    },
+    {
+      "chipFamily": "ESP32-P4",
+      "chipVariant": "rev300",
+      "improv": false,
+      "parts": [{ "path": "adsb-radar-v2.bin", "offset": 0 }]
+    }
+  ]
+}
