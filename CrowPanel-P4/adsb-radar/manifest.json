@@ -1,6 +1,6 @@
 {
   "name": "adsb-radar for the CrowPanel-P4",
-  "version": "0.7",
+  "version": "0.8",
   "funding_url": "https://ak-rex.com",
   "new_install_prompt_erase": true,
   "builds": [
