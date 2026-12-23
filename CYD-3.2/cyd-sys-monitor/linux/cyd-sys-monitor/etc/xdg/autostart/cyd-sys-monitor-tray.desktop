@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=CYD Sys Monitor Tray
+Comment=Switch the CYD system monitor between light and dark mode, or turn its picture
+Exec=/usr/local/bin/cyd-sys-monitor-tray
+Icon=cyd-sys-monitor-dark
+Terminal=false

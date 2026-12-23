@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ]; then
+	systemctl stop cyd-sys-monitor.service || true
+	systemctl disable cyd-sys-monitor.service || true
+	pkill -f '(^|/)cyd-sys-monitor-tray$' || true
+fi

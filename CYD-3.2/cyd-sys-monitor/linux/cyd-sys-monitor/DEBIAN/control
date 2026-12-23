@@ -1,0 +1,11 @@
+Package: cyd-sys-monitor
+Version: 0.2
+Maintainer: cyd-sys-monitor <rex@linux.com>
+Section: utils
+Architecture: amd64
+Priority: required
+Depends: libc6 (>= 2.34), libsystemd0 (>= 247)
+Provides: cyd-sys-monitor
+Conflicts: cyd-monitor (<= 0.1)
+Replaces: cyd-monitor (<= 0.1)
+Description: Sends live system stats over USB or Bluetooth to the system monitor on an ESP32 CYD, with a tray icon to pick the page, switch dark and light mode and turn the picture.

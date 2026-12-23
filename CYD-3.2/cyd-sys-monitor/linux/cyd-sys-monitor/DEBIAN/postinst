@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+systemctl daemon-reload || true
+systemctl enable cyd-sys-monitor.service
+systemctl restart cyd-sys-monitor.service || true
+pkill -f '(^|/)cyd-sys-monitor-tray$' || true
+touch /usr/share/icons/hicolor
+loginctl list-sessions --no-legend 2>/dev/null | while read -r id uid user rest; do
+	[ "$(loginctl show-session "$id" --value -p Class)" = user ] || continue
+	case "$(loginctl show-session "$id" --value -p Type)" in
+	x11|wayland)
+		runuser -u "$user" -- env -u DBUS_SESSION_BUS_ADDRESS "XDG_RUNTIME_DIR=/run/user/$uid" \
+			systemd-run --user --quiet --collect sh -c 'sleep 6; exec /usr/local/bin/cyd-sys-monitor-tray' < /dev/null || true
+		;;
+	esac
+done

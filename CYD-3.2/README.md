@@ -4,7 +4,7 @@ Projects for the 3.2" Cheap Yellow Display (Sunton ESP32-2432S032).
 
 | Project | What it does |
 |---|---|
-| [system-monitor](system-monitor/) | Live Linux system monitor: CPU, memory, network, disk, processes and drives, sent from the PC over USB |
+| [cyd-sys-monitor](cyd-sys-monitor/) | Live Linux system monitor: CPU, memory, network, disk, processes and drives, sent from the PC over USB or Bluetooth. Runs on the [CYD-4.0](../CYD-4.0/) too |
 
 ## The board
 

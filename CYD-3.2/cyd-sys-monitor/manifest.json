@@ -1,0 +1,13 @@
+{
+  "name": "cyd-sys-monitor for the CYD-3.2 and CYD-4.0",
+  "version": "0.2",
+  "funding_url": "https://ak-rex.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "improv": false,
+      "parts": [{ "path": "cyd-sys-monitor.bin", "offset": 0 }]
+    }
+  ]
+}

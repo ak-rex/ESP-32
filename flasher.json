@@ -25,18 +25,43 @@
     "boardNote": "Cheap Yellow Display 3.2\" (ESP32-2432S032)",
     "firmware": [
       {
-        "name": "system-monitor",
-        "manifest": "CYD-3.2/system-monitor/manifest.json",
-        "tags": ["Linux", "System monitor"],
-        "description": "Live Linux system monitor in dark or light mode, landscape or portrait: CPU, memory, network and disk graphs, the busiest processes and your drives, sent from the PC over the same USB cable.",
+        "name": "cyd-sys-monitor",
+        "manifest": "CYD-3.2/cyd-sys-monitor/manifest.json",
+        "tags": ["Linux", "System monitor", "Bluetooth"],
+        "description": "Live Linux system monitor in dark or light mode, landscape or portrait: CPU, memory, network and disk graphs, the busiest processes and your drives, sent from the PC over USB or Bluetooth.",
         "notes": [
           "Works with resistive or capacitive touch. The firmware finds out which one is fitted.",
-          "It needs the cyd-monitor program on the PC to show anything. The README has the steps.",
-          "Flashing clears the touch setup. With resistive touch, the first tap asks you to press four crosses.",
-          "If cyd-monitor is already running, stop it before flashing so the serial port is free."
+          "It needs the cyd-sys-monitor program on the PC to show anything. After flashing, download it below and open the file to install it. It runs on Debian, Ubuntu, Linux Mint and Raspberry Pi OS.",
+          "Flashing clears the touch setup and the Bluetooth pairing. With resistive touch, the first tap asks you to press four crosses.",
+          "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free."
         ],
         "links": [
-          { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/system-monitor" }
+          { "label": "PC program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
+          { "label": "Raspberry Pi program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
+          { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
+        ]
+      }
+    ]
+  },
+  {
+    "board": "CYD-4.0",
+    "boardNote": "Cheap Yellow Display 4.0\" (LCDWiki E32R40T)",
+    "firmware": [
+      {
+        "name": "cyd-sys-monitor",
+        "manifest": "CYD-3.2/cyd-sys-monitor/manifest.json",
+        "tags": ["Linux", "System monitor", "Bluetooth"],
+        "description": "Live Linux system monitor in dark or light mode, landscape or portrait: CPU, memory, network and disk graphs, the busiest processes and your drives, sent from the PC over USB or Bluetooth.",
+        "notes": [
+          "One firmware for the 3.2\" and the 4.0\". It sees which display it's on.",
+          "It needs the cyd-sys-monitor program on the PC to show anything. After flashing, download it below and open the file to install it. It runs on Debian, Ubuntu, Linux Mint and Raspberry Pi OS.",
+          "Flashing clears the touch setup and the Bluetooth pairing. The first tap asks you to press four crosses.",
+          "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free."
+        ],
+        "links": [
+          { "label": "PC program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
+          { "label": "Raspberry Pi program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
+          { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
         ]
       }
     ]
