@@ -1,0 +1,13 @@
+{
+  "name": "system-monitor for the CYD-3.2",
+  "version": "0.1",
+  "funding_url": "https://ak-rex.com",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32",
+      "improv": false,
+      "parts": [{ "path": "system-monitor.bin", "offset": 0 }]
+    }
+  ]
+}

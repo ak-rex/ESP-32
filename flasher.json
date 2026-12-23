@@ -19,5 +19,26 @@
         ]
       }
     ]
+  },
+  {
+    "board": "CYD-3.2",
+    "boardNote": "Cheap Yellow Display 3.2\" (ESP32-2432S032)",
+    "firmware": [
+      {
+        "name": "system-monitor",
+        "manifest": "CYD-3.2/system-monitor/manifest.json",
+        "tags": ["Linux", "System monitor"],
+        "description": "Live Linux system monitor in dark or light mode, landscape or portrait: CPU, memory, network and disk graphs, the busiest processes and your drives, sent from the PC over the same USB cable.",
+        "notes": [
+          "Works with resistive or capacitive touch. The firmware finds out which one is fitted.",
+          "It needs the cyd-monitor program on the PC to show anything. The README has the steps.",
+          "Flashing clears the touch setup. With resistive touch, the first tap asks you to press four crosses.",
+          "If cyd-monitor is already running, stop it before flashing so the serial port is free."
+        ],
+        "links": [
+          { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/system-monitor" }
+        ]
+      }
+    ]
   }
 ]

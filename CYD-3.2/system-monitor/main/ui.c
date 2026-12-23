@@ -1,0 +1,889 @@
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "calib.h"
+#include "gfx.h"
+#include "ui.h"
+
+#define SECONDS 60
+#define CURVE_STEPS 8
+#define MIN_FLOW 10240.0
+#define CPU_LINE 17
+
+#define BACK s_look->back
+#define TEXT s_look->text
+#define FAINT s_look->faint
+#define GRID s_look->grid
+#define SELECTED s_look->selected
+#define RED RGB(0xE0, 0x1B, 0x24)
+#define GREEN RGB(0x33, 0xD1, 0x7A)
+#define BLUE RGB(0x35, 0x84, 0xE4)
+#define ORANGE RGB(0xE6, 0x61, 0x00)
+
+enum {
+	TAB_RESOURCES,
+	TAB_PROCESSES,
+	TAB_FILES,
+	TABS,
+};
+
+enum {
+	SEC_CPU,
+	SEC_MEM,
+	SEC_NET,
+	SEC_DISK,
+	SECTIONS,
+};
+
+typedef struct {
+	int y;
+	bool big;
+	rect_t plot;
+	int legend;
+} place_t;
+
+typedef struct {
+	mask_t ring;
+	mask_t dot;
+	mask_t mem;
+	mask_t swap;
+	mask_t up;
+	mask_t up_in;
+	mask_t down;
+	mask_t down_in;
+} art_t;
+
+typedef struct {
+	int w;
+	int h;
+	int tabs;
+	int tabs_touch;
+	int top[SECTIONS + 1];
+	int plot_w;
+	int plot_h;
+	int big_w;
+	int big_h[SECTIONS];
+} layout_t;
+
+typedef struct {
+	uint16_t back;
+	uint16_t text;
+	uint16_t faint;
+	uint16_t grid;
+	uint16_t selected;
+	uint16_t cpu8;
+} look_t;
+
+static const look_t s_dark = {
+	.back = RGB(0x21, 0x21, 0x21),
+	.text = RGB(0xEF, 0xEF, 0xEF),
+	.faint = RGB(0xA5, 0xA5, 0xA5),
+	.grid = RGB(0x4A, 0x4A, 0x4A),
+	.selected = RGB(0x3A, 0x3A, 0x3A),
+	.cpu8 = RGB(0xC0, 0x61, 0xCB),
+};
+static const look_t s_light = {
+	.back = RGB(0xFF, 0xFF, 0xFF),
+	.text = RGB(0x33, 0x33, 0x38),
+	.faint = RGB(0x70, 0x70, 0x73),
+	.grid = RGB(0xD6, 0xD7, 0xD6),
+	.selected = RGB(0xE6, 0xE6, 0xE6),
+	.cpu8 = RGB(0x61, 0x35, 0x83),
+};
+static const look_t *s_look = &s_dark;
+
+static const layout_t s_landscape = {
+	.w = UI_LONG,
+	.h = UI_SHORT,
+	.tabs = 18,
+	.tabs_touch = 27,
+	.top = {18, 72, 128, 184, UI_SHORT},
+	.plot_w = 262,
+	.plot_h = 19,
+	.big_w = 258,
+	.big_h = {112, 100, 112, 112},
+};
+static const layout_t s_portrait = {
+	.w = UI_SHORT,
+	.h = UI_LONG,
+	.tabs = 31,
+	.tabs_touch = 36,
+	.top = {31, 103, 175, 247, UI_LONG},
+	.plot_w = 182,
+	.plot_h = 25,
+	.big_w = 180,
+	.big_h = {246, 170, 184, 184},
+};
+static const layout_t *s_lay = &s_landscape;
+static bool s_tall;
+
+static uint16_t s_cpu_color[16] = {
+	RGB(0xE0, 0x1B, 0x24), RGB(0xFF, 0x78, 0x00), RGB(0xF6, 0xD3, 0x2D), RGB(0x33, 0xD1, 0x7A),
+	RGB(0x26, 0xA2, 0x69), RGB(0x62, 0xA0, 0xEA), RGB(0x1C, 0x71, 0xD8), RGB(0xC0, 0x61, 0xCB),
+	RGB(0xF6, 0x61, 0x51), RGB(0xB5, 0x83, 0x5A), RGB(0x86, 0x5E, 0x3C), RGB(0x8F, 0xF0, 0xA4),
+	RGB(0x1A, 0x5F, 0xB4), RGB(0xDC, 0x8A, 0xDD), RGB(0x98, 0x6A, 0x44), RGB(0x5E, 0x5C, 0x64),
+};
+static const uint16_t s_mem_color[2] = {RED, GREEN};
+static const uint16_t s_flow_color[2] = {BLUE, ORANGE};
+static const char *const s_tab_name[TABS] = {"Resources", "Processes", "File Systems"};
+
+static int s_tab;
+static int s_zoom = -1;
+static int s_step = -1;
+static bool s_again;
+static float s_ease_x[CURVE_STEPS + 1];
+static float s_ease_y[CURVE_STEPS + 1];
+static double s_net_max = MIN_FLOW;
+static double s_disk_max = MIN_FLOW;
+static mask_t s_tab_icon[TABS];
+static mask_t s_fold;
+static art_t s_art[2];
+static int s_tab_x[TABS + 1];
+static int s_cpus;
+
+static bool in_circle(float x, float y, const float *p)
+{
+	return hypotf(x - p[0], y - p[1]) <= p[2];
+}
+
+static bool in_ring(float x, float y, const float *p)
+{
+	float d = hypotf(x - p[0], y - p[1]);
+
+	return d <= p[2] && d >= p[2] - p[3];
+}
+
+static bool in_pie(float x, float y, const float *p)
+{
+	float dx = x - p[0];
+	float dy = p[0] - y;
+	bool right = dx >= 0;
+	bool before = dx * p[2] < dy * p[1];
+
+	return dx * dx + dy * dy <= p[0] * p[0] && (p[3] > 0.5f ? right || before : right && before);
+}
+
+static bool in_up(float x, float y, const float *p)
+{
+	float w = p[0];
+	float h = p[1];
+	float side = fabsf(x - w / 2);
+
+	if (y < 0 || y > h)
+		return false;
+	return y < h * 0.55f ? side <= y / (h * 0.55f) * w / 2 : side <= w * 0.26f;
+}
+
+static bool in_down(float x, float y, const float *p)
+{
+	return in_up(x, p[1] - y, p);
+}
+
+static bool deep(float x, float y, const float *p, inside_fn shape)
+{
+	for (int i = 0; i < 8; i++) {
+		float a = i * (float)M_PI / 4;
+		if (!shape(x + cosf(a) * p[2], y + sinf(a) * p[2], p))
+			return false;
+	}
+	return true;
+}
+
+static bool in_up_core(float x, float y, const float *p)
+{
+	return deep(x, y, p, in_up);
+}
+
+static bool in_down_core(float x, float y, const float *p)
+{
+	return deep(x, y, p, in_down);
+}
+
+static bool in_fold(float x, float y, const float *p)
+{
+	return fabsf(x - p[0] / 2) <= p[0] / 2 * (1 - y / p[1]);
+}
+
+static bool in_play(float x, float y, const float *p)
+{
+	return fabsf(y - p[1] / 2) <= p[1] / 2 * (1 - x / p[0]);
+}
+
+static bool in_gauge(float x, float y, const float *p)
+{
+	float dx = x - p[0];
+	float dy = y - p[0];
+	float along = -(dx + dy) * 0.7071f;
+	float across = fabsf(dx - dy) * 0.7071f;
+
+	if (along > -0.6f && along < p[0] * 0.62f && across < 0.75f)
+		return true;
+	if (dy > p[0] * 0.45f && fabsf(dx) < dy)
+		return false;
+	return in_ring(x, y, (const float[]){p[0], p[0], p[0], 1.3f});
+}
+
+static bool in_drive(float x, float y, const float *p)
+{
+	float w = p[0] / 2;
+	float h = p[1] / 2;
+	float qx = fabsf(x - w) - (w - 2);
+	float qy = fabsf(y - h) - (h - 2);
+	float d = hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - 2;
+
+	if (d <= 0 && d >= -1.2f)
+		return true;
+	return in_ring(x, y, (const float[]){w, h - 0.4f, 2.6f, 1.1f});
+}
+
+static void pie_set(mask_t *m, float part)
+{
+	float a = part * 2 * (float)M_PI;
+
+	mask_set(m, in_pie, (const float[]){m->w / 2.0f, sinf(a), cosf(a), part});
+}
+
+static void art_make(art_t *a, int pie, int arrow)
+{
+	float c = pie / 2.0f;
+
+	mask_new(&a->ring, pie, pie, in_ring, (const float[]){c, c, c, 1.0f});
+	mask_new(&a->dot, pie, pie, in_circle, (const float[]){c, c, c * 0.28f});
+	mask_new(&a->mem, pie, pie, in_pie, (const float[]){c, 0, 1, 0});
+	mask_new(&a->swap, pie, pie, in_pie, (const float[]){c, 0, 1, 0});
+	const float p[] = {arrow, arrow, arrow > 20 ? 1.4f : 1.0f};
+	mask_new(&a->up, arrow, arrow, in_up, p);
+	mask_new(&a->up_in, arrow, arrow, in_up_core, p);
+	mask_new(&a->down, arrow, arrow, in_down, p);
+	mask_new(&a->down_in, arrow, arrow, in_down_core, p);
+}
+
+static int tab_width(int i)
+{
+	return s_tall ? s_lay->w / TABS : s_tab_icon[i].w + 4 + gfx_width(&font_10b, s_tab_name[i]) + 18;
+}
+
+static void place_tabs(void)
+{
+	int gap = s_lay->w;
+
+	for (int i = 0; i < TABS; i++)
+		gap -= tab_width(i);
+	gap /= TABS + 1;
+	s_tab_x[0] = gap;
+	for (int i = 0; i < TABS; i++)
+		s_tab_x[i + 1] = s_tab_x[i] + tab_width(i) + gap;
+}
+
+void ui_init(void)
+{
+	for (int i = 0; i <= CURVE_STEPS; i++) {
+		float t = (float)i / CURVE_STEPS;
+		s_ease_x[i] = 1.5f * t - 1.5f * t * t + t * t * t;
+		s_ease_y[i] = 3 * t * t - 2 * t * t * t;
+	}
+
+	mask_new(&s_tab_icon[TAB_RESOURCES], 11, 11, in_gauge, (const float[]){5.5f});
+	mask_new(&s_tab_icon[TAB_PROCESSES], 8, 9, in_play, (const float[]){8, 9});
+	mask_new(&s_tab_icon[TAB_FILES], 10, 11, in_drive, (const float[]){10, 11});
+	mask_new(&s_fold, 8, 5, in_fold, (const float[]){8, 5});
+	art_make(&s_art[0], 19, 16);
+	art_make(&s_art[1], 30, 26);
+	place_tabs();
+}
+
+static double nice_max(const model_t *m, int series)
+{
+	double v = 0;
+	double unit = 1;
+
+	for (int i = 0; i < m->samples && i <= SECONDS + 1; i++)
+		for (int k = 0; k < 2; k++)
+			v = fmax(v, model_at(m, series + k, i));
+	v = fmax(v * 1.05, MIN_FLOW);
+	while (v >= unit * 1024)
+		unit *= 1024;
+	double c = ceil(v / unit);
+	double p = pow(10, floor(log10(c)));
+	c = ceil(c / p) * p;
+	return c >= 1000 ? unit * 1024 : c * unit;
+}
+
+void ui_update(const model_t *m)
+{
+	float mem = m->mem_total ? fminf((float)m->mem_used / m->mem_total, 1) : 0;
+	float swap = m->swap_total ? fminf((float)m->swap_used / m->swap_total, 1) : 0;
+
+	s_cpus = m->cpus;
+	s_net_max = nice_max(m, SERIES_RX);
+	s_disk_max = nice_max(m, SERIES_READ);
+	for (int i = 0; i < 2; i++) {
+		pie_set(&s_art[i].mem, mem);
+		pie_set(&s_art[i].swap, swap);
+	}
+}
+
+static void size_text(char *out, size_t n, double v, bool binary, const char *tail)
+{
+	static const char *const unit[2][5] = {
+		{"kB", "MB", "GB", "TB", "PB"},
+		{"KiB", "MiB", "GiB", "TiB", "PiB"},
+	};
+	double base = binary ? 1024 : 1000;
+	int i = -1;
+
+	if (v < base) {
+		snprintf(out, n, "%.0f bytes%s", v, tail);
+		return;
+	}
+	while (v >= base && i < 4) {
+		v /= base;
+		i++;
+	}
+	snprintf(out, n, "%.*f %s%s", v < 99.95, v, unit[binary][i], tail);
+}
+
+static int tall_rows(int cpus)
+{
+	return cpus <= 4 ? cpus : cpus <= 12 ? (cpus + 1) / 2 : 6;
+}
+
+static place_t place(int sec)
+{
+	place_t p;
+
+	p.big = s_zoom >= 0;
+	if (p.big) {
+		p.y = s_lay->tabs + 3;
+		p.plot = (rect_t){10, p.y + 18, s_lay->big_w, s_lay->big_h[sec]};
+		if (s_tall && sec == SEC_CPU)
+			p.plot.h -= tall_rows(s_cpus) * CPU_LINE;
+		p.legend = p.plot.y + p.plot.h + 17;
+	} else {
+		p.y = s_lay->top[sec];
+		p.plot = (rect_t){8, p.y + 11, s_lay->plot_w, s_lay->plot_h};
+		p.legend = p.plot.y + p.plot.h + 2;
+	}
+	return p;
+}
+
+static void draw_tabs(void)
+{
+	for (int i = 0; i < TABS; i++) {
+		const mask_t *icon = &s_tab_icon[i];
+		int x = s_tab_x[i];
+		int w = tab_width(i);
+		if (i == s_tab)
+			gfx_round(x + 2 * s_tall, 1, w - 4 * s_tall, s_lay->tabs - 3, 5, SELECTED);
+		if (s_tall) {
+			gfx_mask(x + (w - icon->w) / 2, 3 + (11 - icon->h) / 2, icon, TEXT);
+			gfx_text_center(x + w / 2, 16, &font_10b, TEXT, s_tab_name[i]);
+		} else {
+			gfx_mask(x + 9, 1 + (s_lay->tabs - 3 - icon->h) / 2, icon, TEXT);
+			gfx_text(x + 9 + icon->w + 4, 5, &font_10b, TEXT, s_tab_name[i]);
+		}
+	}
+}
+
+static void draw_grid(const place_t *p)
+{
+	const rect_t *r = &p->plot;
+
+	for (int i = 0; i <= 6; i++)
+		gfx_fill(r->x + (r->w - 1) * i / 6, r->y, 1, r->h, GRID);
+	for (int i = 0; i <= 2; i++)
+		gfx_fill(r->x, r->y + (r->h - 1) * i / 2, r->w + 3, 1, GRID);
+	if (!p->big)
+		return;
+	for (int i = 0; i < 6; i += 1 + s_tall) {
+		char s[16];
+		if (i == 0)
+			snprintf(s, sizeof(s), "1 min");
+		else
+			snprintf(s, sizeof(s), "%d secs", 60 - i * 10);
+		gfx_text(r->x + (r->w - 1) * i / 6, r->y + r->h + 3, &font_9, TEXT, s);
+	}
+}
+
+static void draw_axis(const place_t *p, const char *top, const char *mid, const char *low)
+{
+	int x = p->plot.x + p->plot.w + 5;
+	int y = p->plot.y;
+	int h = p->plot.h;
+
+	gfx_text(x, y, &font_9, TEXT, top);
+	if (p->big)
+		gfx_text(x, y + h / 2 - 3, &font_9, TEXT, mid);
+	gfx_text(x, y + h - 7, &font_9, TEXT, low);
+}
+
+static void draw_curve(const model_t *m, const rect_t *r, int series, uint16_t c, float max, float phase)
+{
+	float step = (r->w - 1) / (float)SECONDS;
+	float low = r->y + r->h - 0.5f;
+	float scale = (r->h - 1) / max;
+	float x = r->x + r->w - 0.5f + (1 - phase) * step;
+	float y = low - fminf(model_at(m, series, 0), max) * scale;
+
+	for (int i = 1; i < m->samples && x > r->x; i++) {
+		float to = low - fminf(model_at(m, series, i), max) * scale;
+		float rise = fabsf(to - y);
+		int skip = rise < 1 ? CURVE_STEPS : rise < 6 ? CURVE_STEPS / 4 : 1;
+		float px = x;
+		float py = y;
+		if (gfx_visible((int)(x - step) - 2, (int)fminf(y, to) - 2, (int)step + 5, (int)rise + 5)) {
+			for (int k = skip; k <= CURVE_STEPS; k += skip) {
+				float qx = x - step * s_ease_x[k];
+				float qy = y + (to - y) * s_ease_y[k];
+				gfx_line(px, py, qx, qy);
+				px = qx;
+				py = qy;
+			}
+		}
+		x -= step;
+		y = to;
+	}
+	gfx_ink(r->x, r->y, r->w, r->h, c);
+}
+
+static void swatch(int x, int y, int w, int h, uint16_t c)
+{
+	gfx_fill(x, y, w, h, gfx_darker(c));
+	gfx_fill(x + 1, y + 1, w - 2, h - 2, c);
+}
+
+static void percent_text(char *out, size_t n, float v)
+{
+	snprintf(out, n, "%.*f%%", v < 99.95f, v);
+}
+
+static void draw_cpu_summary(const model_t *m, const place_t *p)
+{
+	const font_t *f = p->big ? &font_12 : &font_10;
+	float sum = 0;
+	float peak = 0;
+	int top = 0;
+	char a[12];
+	char s[48];
+
+	for (int i = 0; i < m->cpus; i++) {
+		sum += m->cpu[i];
+		if (m->cpu[i] > peak) {
+			peak = m->cpu[i];
+			top = i;
+		}
+	}
+	percent_text(a, sizeof(a), sum / m->cpus);
+	snprintf(s, sizeof(s), "%d CPUs, average %s", m->cpus, a);
+	gfx_text(p->plot.x, p->legend, f, TEXT, s);
+	percent_text(a, sizeof(a), peak);
+	snprintf(s, sizeof(s), "Busiest is CPU%d at %s", top + 1, a);
+	gfx_text(p->plot.x, p->legend + (p->big ? 17 : 11), f, TEXT, s);
+}
+
+static void draw_cpu_legend(const model_t *m, const place_t *p)
+{
+	const font_t *f = &font_10;
+	int n = m->cpus;
+	int cols = s_tall ? 3 : 4;
+	int rows = s_tall ? p->big ? 6 : 3 : p->big ? 4 : 2;
+	bool named = n <= cols * rows;
+	int wide = (named ? 78 : 39) - s_tall;
+	int line = p->big ? 16 : 11;
+
+	if (!n)
+		return;
+	if (n > 2 * cols * rows) {
+		draw_cpu_summary(m, p);
+		return;
+	}
+	if (p->big && n <= 12) {
+		f = &font_12;
+		rows = s_tall ? tall_rows(n) : n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
+		wide = s_tall ? 112 : n > 2 * rows ? 102 : 150;
+		line = CPU_LINE;
+	}
+	for (int i = 0; i < n; i++) {
+		int x = p->plot.x + i / rows * wide;
+		int y = p->legend + i % rows * line;
+		int h = f->height - 2;
+		int w = named && n <= 12 ? h + 3 : h - 1;
+		char s[16];
+		swatch(x, y, w, h, s_cpu_color[i % 16]);
+		x += w + (named ? 4 : 2);
+		if (named) {
+			snprintf(s, sizeof(s), "CPU%d", i + 1);
+			gfx_text(x, y, f, TEXT, s);
+			x += gfx_width(f, n > 9 ? "CPU10" : "CPU8") + (p->big && n <= 12 ? 8 : 4);
+		}
+		if (named && n <= 12)
+			percent_text(s, sizeof(s), m->cpu[i]);
+		else
+			snprintf(s, sizeof(s), "%.0f%%", m->cpu[i]);
+		gfx_text(x, y, f, TEXT, s);
+	}
+}
+
+static void draw_pie(int x, int y, const art_t *a, const mask_t *slice, uint16_t c)
+{
+	gfx_mask(x, y, &a->ring, GRID);
+	gfx_mask(x, y, slice, c);
+	gfx_mask(x, y, &a->dot, c);
+}
+
+static void draw_used(int x, int y, int line, const font_t *f, uint64_t used, uint64_t total, bool split)
+{
+	char a[20];
+	char b[24];
+	char part[12];
+	char s[64];
+
+	size_text(a, sizeof(a), used, false, "");
+	size_text(b, sizeof(b), total, false, "");
+	percent_text(part, sizeof(part), total ? 100.0f * used / total : 0);
+	int n = snprintf(s, sizeof(s), "%s (%s)", a, part);
+	if (split) {
+		gfx_text(x, y, f, TEXT, s);
+		snprintf(s, sizeof(s), "of %s", b);
+		gfx_text(x, y + line, f, TEXT, s);
+		return;
+	}
+	snprintf(s + n, sizeof(s) - n, " of %s", b);
+	gfx_text(x, y, f, TEXT, s);
+}
+
+static void cache_text(char *out, size_t n, const model_t *m)
+{
+	char size[20];
+
+	size_text(size, sizeof(size), m->mem_cache, false, "");
+	snprintf(out, n, "Cache %s", size);
+}
+
+static void draw_mem_legend(const model_t *m, const place_t *p)
+{
+	const art_t *a = &s_art[p->big];
+	const font_t *f = p->big ? &font_12 : &font_10;
+	bool narrow = s_tall && !p->big;
+	int line = p->big ? 14 : 11;
+	int half = narrow ? 116 : 155;
+	int drop = narrow ? 7 : 2;
+	int x = p->plot.x + 4;
+	int y = p->legend;
+	int tx = x + a->ring.w + 6;
+	char s[32];
+
+	cache_text(s, sizeof(s), m);
+	if (p->big)
+		gfx_text(tx, y + 2 * line, f, TEXT, s);
+	else if (!narrow)
+		gfx_text(tx + 48, y, f, FAINT, s);
+	draw_pie(x, y + (p->big ? 6 : drop), a, &a->mem, RED);
+	gfx_text(tx, y, f, TEXT, "Memory");
+	draw_used(tx, y + line, line, f, m->mem_used, m->mem_total, narrow);
+
+	if (p->big) {
+		y += 3 * line + 7;
+	} else {
+		x += half;
+		tx += half;
+	}
+	draw_pie(x, y + (p->big ? -1 : drop), a, &a->swap, GREEN);
+	gfx_text(tx, y, f, TEXT, "Swap");
+	if (m->swap_total)
+		draw_used(tx, y + line, line, f, m->swap_used, m->swap_total, narrow);
+	else
+		gfx_text(tx, y + line, f, TEXT, "not available");
+}
+
+static void draw_flow(int x, int y, int right, const place_t *p, bool up, uint16_t c, const char *now, uint64_t rate, const char *all, uint64_t total)
+{
+	const art_t *a = &s_art[p->big];
+	const font_t *f = p->big ? &font_12 : &font_10;
+	bool narrow = s_tall && !p->big;
+	int line = p->big ? 15 : 11;
+	int drop = narrow ? 8 : 2;
+	int tx = x + a->up.w + 6;
+	char s[24];
+
+	gfx_mask(x, y + drop, up ? &a->up : &a->down, gfx_darker(c));
+	gfx_mask(x, y + drop, up ? &a->up_in : &a->down_in, c);
+	gfx_text(tx, y, f, TEXT, now);
+	size_text(s, sizeof(s), rate, true, "/s");
+	if (narrow) {
+		gfx_text(tx, y + line, f, TEXT, s);
+		size_text(s, sizeof(s), total, true, "");
+		gfx_text(tx, y + 2 * line, f, TEXT, "Total ");
+		gfx_text(tx + gfx_width(f, "Total "), y + 2 * line, f, TEXT, s);
+		return;
+	}
+	gfx_text_right(right, y, f, TEXT, s);
+	gfx_text(tx, y + line, f, TEXT, all);
+	size_text(s, sizeof(s), total, true, "");
+	gfx_text_right(right, y + line, f, TEXT, s);
+}
+
+static void draw_section(const model_t *m, int sec, float phase)
+{
+	static const char *const title[SECTIONS] = {"CPU", "Memory and Swap", "Network", "Disk"};
+	place_t p = place(sec);
+	const font_t *f = p.big ? &font_13b : &font_10b;
+	const uint16_t *color = s_flow_color;
+	int first = SERIES_RX;
+	int count = 2;
+	float max = 100;
+	char top[24] = "100 %";
+	char mid[24] = "50 %";
+	const char *low = "0 %";
+
+	if (!gfx_visible(0, p.y, s_lay->w, (p.big ? s_lay->h : s_lay->top[sec + 1]) - p.y))
+		return;
+	if (sec == SEC_CPU) {
+		first = SERIES_CPU;
+		count = m->cpus;
+	} else if (sec == SEC_MEM) {
+		first = SERIES_MEM;
+		color = s_mem_color;
+	} else {
+		max = sec == SEC_NET ? s_net_max : s_disk_max;
+		first = sec == SEC_NET ? SERIES_RX : SERIES_READ;
+		size_text(top, sizeof(top), max, true, "/s");
+		size_text(mid, sizeof(mid), max / 2, true, "/s");
+		low = "0 bytes/s";
+	}
+
+	gfx_mask(p.big ? 10 : 5, p.y + (p.big ? 5 : 2), &s_fold, FAINT);
+	gfx_text(p.big ? 23 : 17, p.y + p.big, f, TEXT, title[sec]);
+	if (sec == SEC_MEM && s_tall && !p.big && gfx_visible(0, p.y, s_lay->w, f->height)) {
+		char s[32];
+		cache_text(s, sizeof(s), m);
+		gfx_text_right(s_lay->w - 4, p.y, &font_10, FAINT, s);
+	}
+	draw_grid(&p);
+	draw_axis(&p, top, mid, low);
+	if (gfx_visible(p.plot.x, p.plot.y, p.plot.w, p.plot.h))
+		for (int i = 0; i < count; i++)
+			draw_curve(m, &p.plot, first + i, sec == SEC_CPU ? s_cpu_color[i % 16] : color[i], max, phase);
+	if (!gfx_visible(0, p.legend, s_lay->w, s_lay->h))
+		return;
+
+	if (sec == SEC_CPU) {
+		draw_cpu_legend(m, &p);
+		return;
+	}
+	if (sec == SEC_MEM) {
+		draw_mem_legend(m, &p);
+		return;
+	}
+	bool net = sec == SEC_NET;
+	const flow_t *flow = net ? &m->net : &m->disk;
+	int x = p.plot.x + 6;
+	int x2 = p.big ? x : x + (s_tall ? 116 : 153);
+	int y2 = p.big ? p.legend + 33 : p.legend;
+	int right = p.big ? x + 200 : 162;
+	int right2 = p.big ? right : 316;
+	draw_flow(x, p.legend, right, &p, !net, BLUE, net ? "Receiving" : "Reading", flow->in,
+		net ? "Total Received" : "Total Read", flow->in_total);
+	draw_flow(x2, y2, right2, &p, net, ORANGE, net ? "Sending" : "Writing", flow->out,
+		net ? "Total Sent" : "Total Written", flow->out_total);
+}
+
+static void fit_text(int x, int y, int max, const font_t *f, const char *s, bool keep_end)
+{
+	char t[40];
+	int n = snprintf(t, sizeof(t), "%s", s);
+	int dots = gfx_width(f, "...");
+
+	if (gfx_width(f, s) <= max) {
+		gfx_text(x, y, f, TEXT, s);
+		return;
+	}
+	if (keep_end) {
+		while (*s && gfx_width(f, s) + dots > max)
+			s++;
+		gfx_text(x, y, f, TEXT, "...");
+		gfx_text(x + dots, y, f, TEXT, s);
+		return;
+	}
+	while (n > 1 && gfx_width(f, t) + dots > max)
+		t[--n] = 0;
+	gfx_text(x, y, f, TEXT, t);
+	gfx_text(x + gfx_width(f, t), y, f, TEXT, "...");
+}
+
+static void draw_processes(const model_t *m)
+{
+	int y = s_lay->tabs + 3;
+	int cpu = s_tall ? 174 : 196;
+	int mem = s_tall ? 234 : 310;
+	int drop = s_tall ? 7 : 4;
+	char s[24];
+
+	gfx_text(10, y, &font_10b, TEXT, "Process Name");
+	gfx_text_right(cpu, y, &font_10b, TEXT, "% CPU");
+	if (!s_tall)
+		gfx_text_right(248, y, &font_10b, TEXT, "ID");
+	gfx_text_right(mem, y, &font_10b, TEXT, "Memory");
+	y += 14;
+	for (int i = 0; i < m->nprocs; i++) {
+		const proc_t *p = &m->procs[i];
+		gfx_fill(0, y, s_lay->w, 1, SELECTED);
+		fit_text(10, y + (s_tall ? 3 : 4), s_tall ? 131 : 146, &font_12, p->name, false);
+		snprintf(s, sizeof(s), "%.1f", p->cpu);
+		gfx_text_right(cpu, y + drop, &font_12, TEXT, s);
+		size_text(s, sizeof(s), p->mem, false, "");
+		gfx_text_right(mem, y + drop, &font_12, TEXT, s);
+		snprintf(s, sizeof(s), "%s%d", s_tall ? "ID " : "", p->pid);
+		if (s_tall)
+			gfx_text(10, y + 16, &font_9, FAINT, s);
+		else
+			gfx_text_right(248, y + 4, &font_12, TEXT, s);
+		y += s_tall ? 27 : 20;
+	}
+}
+
+static void draw_files(const model_t *m)
+{
+	int y = s_lay->tabs + 4;
+	int wide = s_lay->w - 20;
+	int right = s_lay->w - 10;
+	char a[24];
+	char b[24];
+	char s[64];
+
+	for (int i = 0; i < m->ndisks; i++) {
+		const disk_t *d = &m->disks[i];
+		float part = d->total ? (float)d->used / d->total : 0;
+		int full = (int)fmaxf(wide * part + 0.5f, 7);
+		size_text(a, sizeof(a), d->used, false, "");
+		size_text(b, sizeof(b), d->total, false, "");
+		snprintf(s, sizeof(s), "%s (%.0f%%) of %s", a, part * 100, b);
+		int room = s_tall ? wide : wide - 10 - gfx_width(&font_12, s);
+		if (s_tall)
+			gfx_text(10, y + 26, &font_10, TEXT, s);
+		else
+			gfx_text_right(right, y, &font_12, TEXT, s);
+		fit_text(10, y - 1, room, &font_13b, d->mount, true);
+		gfx_round(10, y + 16, wide, 7, 3, GRID);
+		if (d->used)
+			gfx_round(10, y + 16, full, 7, 3, part > 0.9f ? RED : BLUE);
+		size_text(a, sizeof(a), d->avail, false, " free");
+		gfx_text_right(right, y + 26, &font_10, FAINT, a);
+		snprintf(s, sizeof(s), "%s, %s", d->dev, d->type);
+		gfx_text(10, y + (s_tall ? 37 : 26), &font_10, FAINT, s);
+		y += s_tall ? 57 : 43;
+	}
+}
+
+static void draw_waiting(void)
+{
+	int x = s_lay->w / 2;
+	int y = s_lay->h / 2;
+
+	gfx_text_center(x, y - 12, &font_13b, TEXT, "Waiting for the PC");
+	gfx_text_center(x, y + 8, &font_12, FAINT, "cyd-monitor isn't sending yet");
+}
+
+static void draw_setup(void)
+{
+	int mid = s_lay->w / 2;
+	int top = s_lay->h / 2 - 28;
+	char s[24];
+	int x;
+	int y;
+
+	calib_target(s_step, s_lay->w, s_lay->h, &x, &y);
+	gfx_fill(x - 12, y, 25, 1, TEXT);
+	gfx_fill(x, y - 12, 1, 25, TEXT);
+	gfx_round(x - 3, y - 3, 7, 7, 3, RED);
+	gfx_text_center(mid, top, &font_13b, TEXT, s_again ? "That didn't line up, one more time" : "Touch setup");
+	gfx_text_center(mid, top + 22, &font_12, TEXT, "Press the middle of the cross");
+	snprintf(s, sizeof(s), "%d of %d", s_step + 1, CALIB_POINTS);
+	gfx_text_center(mid, top + 42, &font_12, FAINT, s);
+}
+
+void ui_light_mode(bool on)
+{
+	s_look = on ? &s_light : &s_dark;
+	s_cpu_color[7] = s_look->cpu8;
+}
+
+void ui_portrait(bool on)
+{
+	s_tall = on;
+	s_lay = on ? &s_portrait : &s_landscape;
+	place_tabs();
+}
+
+rect_t ui_screen(void)
+{
+	return (rect_t){0, 0, s_lay->w, s_lay->h};
+}
+
+void ui_setup(int step, bool again)
+{
+	s_step = step;
+	s_again = again;
+}
+
+void ui_draw(const model_t *m, float phase, bool linked)
+{
+	gfx_fill(0, 0, s_lay->w, s_lay->h, BACK);
+	if (s_step >= 0) {
+		draw_setup();
+		return;
+	}
+	if (gfx_visible(0, 0, s_lay->w, s_lay->tabs))
+		draw_tabs();
+	if (!linked)
+		draw_waiting();
+	else if (s_tab == TAB_PROCESSES)
+		draw_processes(m);
+	else if (s_tab == TAB_FILES)
+		draw_files(m);
+	else
+		for (int i = 0; i < SECTIONS; i++)
+			if (s_zoom < 0 || s_zoom == i)
+				draw_section(m, i, phase);
+}
+
+int ui_plots(rect_t *out)
+{
+	int n = 0;
+
+	if (s_tab != TAB_RESOURCES || s_step >= 0)
+		return 0;
+	for (int i = 0; i < SECTIONS; i++)
+		if (s_zoom < 0 || s_zoom == i)
+			out[n++] = place(i).plot;
+	return n;
+}
+
+bool ui_tap(int x, int y)
+{
+	if (y < s_lay->tabs_touch) {
+		int t = 0;
+		while (t < TABS - 1 && x >= s_tab_x[t + 1])
+			t++;
+		if (t == s_tab && s_zoom < 0)
+			return false;
+		s_tab = t;
+		s_zoom = -1;
+		return true;
+	}
+	if (s_tab != TAB_RESOURCES)
+		return false;
+	if (s_zoom >= 0) {
+		s_zoom = -1;
+		return true;
+	}
+	s_zoom = 0;
+	while (s_zoom < SECTIONS - 1 && y >= s_lay->top[s_zoom + 1])
+		s_zoom++;
+	return true;
+}
+
+int ui_tab(void)
+{
+	return s_tab;
+}
