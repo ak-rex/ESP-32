@@ -36,8 +36,8 @@
           "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free."
         ],
         "links": [
-          { "label": "PC program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
-          { "label": "Raspberry Pi program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
+          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
+          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
           { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
         ]
       }
@@ -59,8 +59,8 @@
           "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free."
         ],
         "links": [
-          { "label": "PC program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
-          { "label": "Raspberry Pi program (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
+          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
+          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
           { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
         ]
       }
