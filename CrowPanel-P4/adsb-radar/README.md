@@ -130,14 +130,7 @@ For a panel without Wi-Fi, or to have a map ready before it connects, copy tiles
 
 #### Starter packs (whole world, zoom 1-6)
 
-Ready-made packs from AK-REX, the same ones the Meshtastic device UI uses:
-
-| Style | Download |
-|---|---|
-| Atlas | https://images.ak-rex.com/download/atlas.zip |
-| Dark Matter (brown) | https://images.ak-rex.com/download/dark-matter-brown.zip |
-| OSM | https://images.ak-rex.com/download/osm.zip |
-| Positron | https://images.ak-rex.com/download/positron.zip |
+Ready-made packs from AK-REX, the same ones the Meshtastic device UI uses: Atlas, Dark Matter (brown), OSM and Positron. Get them from [ak-rex.com](https://ak-rex.com): open Custom OS Images and Software, then Misc. Software.
 
 They already contain the `maps/<style>/` folders: unzip them to the root of the SD card. They only go to zoom 6 (about 2.4 km per pixel), so at radar ranges the map is stretched and blurry. Good for a first test, but get detail tiles for your area too.
 
