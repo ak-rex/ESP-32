@@ -58,7 +58,7 @@ The CrowPanel has 1024x600 to fill, so the graphs are big and the process list i
 
 ## Flash the prebuilt firmware
 
-Easiest, with no install: open the web flasher at https://projects.ak-rex.com/flasher/ in Chrome or Edge, press **Connect & install** and pick the board's serial port. It reads the chip and picks the right file.
+Easiest, with no install: go to [ak-rex.com](https://ak-rex.com) in Chrome or Edge, open ESP32 Web Flasher, press **Connect & install** and pick the board's serial port. It reads the chip and picks the right file.
 
 To do it yourself, each of these is the whole firmware in one file:
 

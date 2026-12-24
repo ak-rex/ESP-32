@@ -14,7 +14,7 @@ All projects build with ESP-IDF 5.5 or newer.
 
 ## Web flasher
 
-Flash any of these from the browser, no tools needed: **https://projects.ak-rex.com/flasher/** (Chrome or Edge on a computer). The page reads `flasher.json`, the manifests and the bins straight from this repo's `main` branch, so whatever is pushed here is what it flashes (GitHub caches raw files for up to 5 minutes).
+Flash any of these from the browser, no tools needed: go to **[ak-rex.com](https://ak-rex.com)** and open ESP32 Web Flasher (Chrome or Edge on a computer). The page reads `flasher.json`, the manifests and the bins straight from this repo's `main` branch, so whatever is pushed here is what it flashes (GitHub caches raw files for up to 5 minutes).
 
 To add a firmware:
 

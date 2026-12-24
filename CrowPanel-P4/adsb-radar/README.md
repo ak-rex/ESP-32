@@ -169,7 +169,7 @@ esptool.py --chip esp32p4 -p /dev/ttyUSB0 -b 460800 write_flash 0x0 adsb-radar.b
 
 (use `adsb-radar-v2.bin` in place of `adsb-radar.bin` on a V2.0 board)
 
-Easiest, with no install: open the web flasher at https://projects.ak-rex.com/flasher/ in Chrome or Edge, press **Connect & install** and pick the panel's serial port. It reads the chip and flashes the V1.x or V2.0 build to match. Press reset when it's done.
+Easiest, with no install: go to [ak-rex.com](https://ak-rex.com) in Chrome or Edge, open ESP32 Web Flasher, press **Connect & install** and pick the panel's serial port. It reads the chip and flashes the V1.x or V2.0 build to match. Press reset when it's done.
 
 Or by hand from Chrome or Edge: open https://espressif.github.io/esptool-js/, connect at 460800, add the bin at offset `0x0` and press Program. Press reset when it's done.
 
