@@ -1,6 +1,6 @@
 {
-  "name": "cyd-sys-monitor for the CYD-3.2 and CYD-4.0",
-  "version": "0.2",
+  "name": "cyd-sys-monitor for the CYD-3.2, CYD-4.0 and CrowPanel-P4",
+  "version": "0.3",
   "funding_url": "https://ak-rex.com",
   "new_install_prompt_erase": true,
   "builds": [
@@ -8,6 +8,18 @@
       "chipFamily": "ESP32",
       "improv": false,
       "parts": [{ "path": "cyd-sys-monitor.bin", "offset": 0 }]
+    },
+    {
+      "chipFamily": "ESP32-P4",
+      "chipVariant": "rev0",
+      "improv": false,
+      "parts": [{ "path": "cyd-sys-monitor-p4.bin", "offset": 0 }]
+    },
+    {
+      "chipFamily": "ESP32-P4",
+      "chipVariant": "rev300",
+      "improv": false,
+      "parts": [{ "path": "cyd-sys-monitor-p4-v2.bin", "offset": 0 }]
     }
   ]
 }

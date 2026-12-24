@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
 Name=CYD Sys Monitor
-Comment=Show this PC's stats on an ESP32 CYD
+Comment=Show this PC's stats on an ESP32 CYD or CrowPanel
 Exec=/usr/local/bin/cyd-sys-monitor-tray
 Icon=cyd-sys-monitor-dark
 Terminal=false
 StartupNotify=false
 Categories=System;Monitor;
-Keywords=CYD;ESP32;display;stats;
+Keywords=CYD;CrowPanel;ESP32;display;stats;

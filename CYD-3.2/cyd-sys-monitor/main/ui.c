@@ -6,9 +6,11 @@
 #include "ui.h"
 
 #define SECONDS 60
+#define SIZES 3
+#define GRIDS 5
 #define CURVE_STEPS 8
 #define MIN_FLOW 10240.0
-#define CPU_LINE 17
+#define CPUS_IN_DETAIL 12
 
 #define BACK s_look->back
 #define TEXT s_look->text
@@ -36,6 +38,21 @@ enum {
 	SECTIONS,
 };
 
+typedef enum {
+	BARE,
+	NAMED,
+	LARGE,
+} style_t;
+
+typedef struct {
+	int most;
+	int cols;
+	int rows;
+	int wide;
+	int line;
+	style_t style;
+} grid_t;
+
 typedef struct {
 	int y;
 	bool big;
@@ -61,11 +78,12 @@ typedef struct {
 	int tabs_touch;
 	int top[SECTIONS + 1];
 	int plot_w;
-	int plot_h;
+	int plot_h[SECTIONS];
 	int big_w;
 	int big_h[SECTIONS];
-	int cpu_w;
-	int cpu_big_w[2];
+	grid_t cpu[2][GRIDS];
+	bool cpu_fits[2];
+	bool side;
 	int mem_2;
 	int flow_2;
 	int flow_end[2];
@@ -73,6 +91,7 @@ typedef struct {
 	int cpu_end;
 	int id_end;
 	int mem_end;
+	int procs;
 	int proc_h;
 	int disk_h;
 } layout_t;
@@ -113,7 +132,7 @@ static const look_t s_light = {
 };
 static const look_t *s_look = &s_dark;
 
-static const layout_t s_layouts[2][2] = {
+static const layout_t s_layouts[SIZES][2] = {
 	{
 		{
 			.w = 320,
@@ -122,11 +141,13 @@ static const layout_t s_layouts[2][2] = {
 			.tabs_touch = 27,
 			.top = {18, 72, 128, 184, 240},
 			.plot_w = 262,
-			.plot_h = 19,
+			.plot_h = {19, 19, 19, 19},
 			.big_w = 258,
 			.big_h = {112, 100, 112, 112},
-			.cpu_w = 78,
-			.cpu_big_w = {102, 150},
+			.cpu = {
+				{{8, 0, 2, 78, 11, NAMED}, {16, 0, 2, 39, 11, BARE}},
+				{{8, 2, 0, 150, 17, LARGE}, {12, 0, 4, 102, 17, LARGE}, {16, 0, 4, 78, 16, NAMED}, {32, 0, 4, 39, 16, BARE}},
+			},
 			.mem_2 = 155,
 			.flow_2 = 153,
 			.flow_end = {162, 316},
@@ -134,6 +155,7 @@ static const layout_t s_layouts[2][2] = {
 			.cpu_end = 196,
 			.id_end = 248,
 			.mem_end = 310,
+			.procs = 10,
 			.proc_h = 20,
 			.disk_h = 43,
 		},
@@ -144,16 +166,20 @@ static const layout_t s_layouts[2][2] = {
 			.tabs_touch = 36,
 			.top = {31, 103, 175, 247, 320},
 			.plot_w = 182,
-			.plot_h = 25,
+			.plot_h = {25, 25, 25, 25},
 			.big_w = 180,
 			.big_h = {246, 170, 184, 184},
-			.cpu_w = 77,
-			.cpu_big_w = {112, 112},
+			.cpu = {
+				{{9, 0, 3, 77, 11, NAMED}, {18, 0, 3, 38, 11, BARE}},
+				{{4, 1, 0, 112, 17, LARGE}, {12, 2, 0, 112, 17, LARGE}, {18, 0, 6, 77, 16, NAMED}, {36, 0, 6, 38, 16, BARE}},
+			},
+			.cpu_fits = {false, true},
 			.mem_2 = 116,
 			.flow_2 = 116,
 			.name_w = 131,
 			.cpu_end = 174,
 			.mem_end = 234,
+			.procs = 10,
 			.proc_h = 27,
 			.disk_h = 57,
 		},
@@ -166,11 +192,13 @@ static const layout_t s_layouts[2][2] = {
 			.tabs_touch = 36,
 			.top = {24, 97, 171, 245, 320},
 			.plot_w = 402,
-			.plot_h = 26,
+			.plot_h = {26, 26, 26, 26},
 			.big_w = 396,
 			.big_h = {149, 133, 149, 149},
-			.cpu_w = 117,
-			.cpu_big_w = {153, 225},
+			.cpu = {
+				{{8, 0, 2, 117, 15, NAMED}, {16, 0, 2, 58, 15, BARE}},
+				{{8, 2, 0, 225, 23, LARGE}, {12, 0, 4, 153, 23, LARGE}, {16, 0, 4, 117, 21, NAMED}, {32, 0, 4, 58, 21, BARE}},
+			},
 			.mem_2 = 233,
 			.flow_2 = 230,
 			.flow_end = {243, 474},
@@ -178,6 +206,7 @@ static const layout_t s_layouts[2][2] = {
 			.cpu_end = 294,
 			.id_end = 372,
 			.mem_end = 467,
+			.procs = 10,
 			.proc_h = 27,
 			.disk_h = 57,
 		},
@@ -188,28 +217,89 @@ static const layout_t s_layouts[2][2] = {
 			.tabs_touch = 48,
 			.top = {41, 151, 261, 370, 480},
 			.plot_w = 242,
-			.plot_h = 46,
+			.plot_h = {46, 46, 46, 46},
 			.big_w = 240,
 			.big_h = {383, 282, 302, 302},
-			.cpu_w = 103,
-			.cpu_big_w = {149, 149},
+			.cpu = {
+				{{9, 0, 3, 103, 15, NAMED}, {18, 0, 3, 51, 15, BARE}},
+				{{4, 1, 0, 149, 23, LARGE}, {12, 2, 0, 149, 23, LARGE}, {18, 0, 6, 103, 21, NAMED}, {36, 0, 6, 51, 21, BARE}},
+			},
+			.cpu_fits = {false, true},
 			.mem_2 = 155,
 			.flow_2 = 155,
 			.name_w = 175,
 			.cpu_end = 232,
 			.mem_end = 312,
+			.procs = 10,
 			.proc_h = 41,
 			.disk_h = 86,
 		},
 	},
+	{
+		{
+			.w = 1024,
+			.h = 600,
+			.tabs = 40,
+			.tabs_touch = 56,
+			.top = {40, 202, 335, 467, 600},
+			.plot_w = 900,
+			.plot_h = {130, 57, 57, 57},
+			.big_w = 896,
+			.big_h = {476, 412, 412, 412},
+			.cpu = {
+				{{8, 0, 2, 246, 22, NAMED}, {18, 0, 3, 164, 22, NAMED}, {36, 0, 3, 82, 22, BARE}},
+				{{16, 4, 0, 230, 34, LARGE}, {36, 6, 0, 150, 26, NAMED}},
+			},
+			.cpu_fits = {true, true},
+			.side = true,
+			.mem_2 = 500,
+			.flow_2 = 500,
+			.flow_end = {440, 940},
+			.name_w = 480,
+			.cpu_end = 640,
+			.id_end = 810,
+			.mem_end = 1004,
+			.procs = 12,
+			.proc_h = 43,
+			.disk_h = 110,
+		},
+		{
+			.w = 600,
+			.h = 1024,
+			.tabs = 62,
+			.tabs_touch = 72,
+			.top = {62, 302, 542, 782, 1024},
+			.plot_w = 482,
+			.plot_h = {208, 142, 142, 142},
+			.big_w = 476,
+			.big_h = {880, 700, 740, 740},
+			.cpu = {
+				{{9, 0, 3, 186, 22, NAMED}, {16, 0, 4, 143, 22, NAMED}, {32, 0, 4, 71, 22, BARE}},
+				{{4, 1, 0, 280, 34, LARGE}, {16, 2, 0, 280, 34, LARGE}, {36, 3, 0, 186, 26, NAMED}},
+			},
+			.cpu_fits = {true, true},
+			.mem_2 = 290,
+			.flow_2 = 290,
+			.name_w = 274,
+			.cpu_end = 364,
+			.id_end = 474,
+			.mem_end = 586,
+			.procs = 20,
+			.proc_h = 46,
+			.disk_h = 140,
+		},
+	},
 };
 static const layout_t *s_lay = &s_layouts[0][0];
-static const fonts_t s_fonts[2] = {
+static const int s_scales[SIZES] = {3, 4, 6};
+static const float s_pens[SIZES] = {1.3f, 1.3f, 2};
+static const fonts_t s_fonts[SIZES] = {
 	{&font_9, &font_10, &font_10b, &font_12, &font_13b, &font_30b},
 	{&font_12, &font_13, &font_13b, &font_16, &font_17b, &font_40b},
+	{&font_18, &font_20, &font_20b, &font_24, &font_26b, &font_60b},
 };
 static const fonts_t *s_font = &s_fonts[0];
-static bool s_big;
+static int s_size;
 static bool s_tall;
 
 static uint16_t s_cpu_color[16] = {
@@ -239,7 +329,7 @@ static const radio_t *s_radio;
 
 static int dp(int v)
 {
-	return s_big ? (v * 4 + 1) / 3 : v;
+	return (v * s_scales[s_size] + 1) / 3;
 }
 
 static bool in_circle(float x, float y, const float *p)
@@ -378,14 +468,16 @@ static void place_tabs(void)
 		s_tab_x[i + 1] = s_tab_x[i] + tab_width(i) + gap;
 }
 
-void ui_init(const radio_t *radio, bool big)
+void ui_init(const radio_t *radio, int wide)
 {
-	float line = big ? 4 / 3.0f : 1;
-
 	s_radio = radio;
-	s_big = big;
-	s_font = &s_fonts[big];
-	s_lay = &s_layouts[big][s_tall];
+	s_size = 0;
+	while (s_size < SIZES - 1 && s_layouts[s_size][0].w < wide)
+		s_size++;
+	s_font = &s_fonts[s_size];
+	s_lay = &s_layouts[s_size][s_tall];
+	gfx_pen(s_pens[s_size]);
+	float line = s_scales[s_size] / 3.0f;
 	for (int i = 0; i <= CURVE_STEPS; i++) {
 		float t = (float)i / CURVE_STEPS;
 		s_ease_x[i] = 1.5f * t - 1.5f * t * t + t * t * t;
@@ -452,9 +544,18 @@ static void size_text(char *out, size_t n, double v, bool binary, const char *ta
 	snprintf(out, n, "%.*f %s%s", v < 99.95, v, unit[binary][i], tail);
 }
 
-static int tall_rows(int cpus)
+static const grid_t *cpu_grid(bool big, int cpus)
 {
-	return cpus <= 4 ? cpus : cpus <= 12 ? (cpus + 1) / 2 : 6;
+	const grid_t *g = s_lay->cpu[big];
+
+	while (g->most && g->most < cpus)
+		g++;
+	return g;
+}
+
+static int cpu_rows(const grid_t *g, int cpus)
+{
+	return g->rows ? g->rows : g->cols ? (cpus + g->cols - 1) / g->cols : 0;
 }
 
 static place_t place(int sec)
@@ -465,14 +566,15 @@ static place_t place(int sec)
 	if (p.big) {
 		p.y = s_lay->tabs + dp(3);
 		p.plot = (rect_t){dp(10), p.y + dp(18), s_lay->big_w, s_lay->big_h[sec]};
-		if (s_tall && sec == SEC_CPU)
-			p.plot.h -= tall_rows(s_cpus) * dp(CPU_LINE);
-		p.legend = p.plot.y + p.plot.h + dp(17);
 	} else {
 		p.y = s_lay->top[sec];
-		p.plot = (rect_t){dp(8), p.y + dp(11), s_lay->plot_w, s_lay->plot_h};
-		p.legend = p.plot.y + p.plot.h + dp(2);
+		p.plot = (rect_t){dp(8), p.y + dp(11), s_lay->plot_w, s_lay->plot_h[sec]};
 	}
+	if (sec == SEC_CPU && s_lay->cpu_fits[p.big]) {
+		const grid_t *g = cpu_grid(p.big, s_cpus);
+		p.plot.h -= cpu_rows(g, s_cpus) * g->line;
+	}
+	p.legend = p.plot.y + p.plot.h + dp(p.big ? 17 : 2);
 	return p;
 }
 
@@ -592,40 +694,32 @@ static void draw_cpu_summary(const model_t *m, const place_t *p)
 
 static void draw_cpu_legend(const model_t *m, const place_t *p)
 {
-	const font_t *f = s_font->text;
 	int n = m->cpus;
-	int cols = s_tall ? 3 : 4;
-	int rows = s_tall ? p->big ? 6 : 3 : p->big ? 4 : 2;
-	bool named = n <= cols * rows;
-	int wide = named ? s_lay->cpu_w : s_lay->cpu_w / 2;
-	int line = dp(p->big ? 16 : 11);
+	const grid_t *g = cpu_grid(p->big, n);
+	const font_t *f = g->style == LARGE ? s_font->large : s_font->text;
+	bool detail = g->style == LARGE || (g->style == NAMED && n <= CPUS_IN_DETAIL);
+	int rows = cpu_rows(g, n);
 
 	if (!n)
 		return;
-	if (n > 2 * cols * rows) {
+	if (!g->most) {
 		draw_cpu_summary(m, p);
 		return;
 	}
-	if (p->big && n <= 12) {
-		f = s_font->large;
-		rows = s_tall ? tall_rows(n) : n <= 2 ? 1 : n <= 4 ? 2 : n <= 6 ? 3 : 4;
-		wide = s_lay->cpu_big_w[n <= 2 * rows];
-		line = dp(CPU_LINE);
-	}
 	for (int i = 0; i < n; i++) {
-		int x = p->plot.x + i / rows * wide;
-		int y = p->legend + i % rows * line;
+		int x = p->plot.x + i / rows * g->wide;
+		int y = p->legend + i % rows * g->line;
 		int h = f->height - 2;
-		int w = named && n <= 12 ? h + dp(3) : h - 1;
+		int w = detail ? h + dp(3) : h - 1;
 		char s[16];
 		swatch(x, y, w, h, s_cpu_color[i % 16]);
-		x += w + dp(named ? 4 : 2);
-		if (named) {
+		x += w + dp(g->style == BARE ? 2 : 4);
+		if (g->style != BARE) {
 			snprintf(s, sizeof(s), "CPU%d", i + 1);
 			gfx_text(x, y, f, TEXT, s);
-			x += gfx_width(f, n > 9 ? "CPU10" : "CPU8") + dp(p->big && n <= 12 ? 8 : 4);
+			x += gfx_width(f, n > 9 ? "CPU10" : "CPU8") + dp(g->style == LARGE ? 8 : 4);
 		}
-		if (named && n <= 12)
+		if (detail)
 			percent_text(s, sizeof(s), m->cpu[i]);
 		else
 			snprintf(s, sizeof(s), "%.0f%%", m->cpu[i]);
@@ -674,29 +768,30 @@ static void draw_mem_legend(const model_t *m, const place_t *p)
 	const art_t *a = &s_art[p->big];
 	const font_t *f = p->big ? s_font->large : s_font->text;
 	bool narrow = s_tall && !p->big;
+	bool stacked = p->big && !s_lay->side;
 	int line = dp(p->big ? 14 : 11);
-	int drop = dp(narrow ? 7 : 2);
+	int drop = p->big ? -1 : dp(narrow ? 7 : 2);
 	int x = p->plot.x + dp(4);
 	int y = p->legend;
 	int tx = x + a->ring.w + dp(6);
 	char s[32];
 
 	cache_text(s, sizeof(s), m);
-	if (p->big)
+	if (stacked)
 		gfx_text(tx, y + 2 * line, f, TEXT, s);
 	else if (!narrow)
-		gfx_text(tx + dp(48), y, f, FAINT, s);
-	draw_pie(x, y + (p->big ? dp(6) : drop), a, &a->mem, RED);
+		gfx_text(tx + dp(p->big ? 58 : 48), y, f, FAINT, s);
+	draw_pie(x, y + (stacked ? dp(6) : drop), a, &a->mem, RED);
 	gfx_text(tx, y, f, TEXT, "Memory");
 	draw_used(tx, y + line, line, f, m->mem_used, m->mem_total, narrow);
 
-	if (p->big) {
+	if (stacked) {
 		y += 3 * line + dp(7);
 	} else {
 		x += s_lay->mem_2;
 		tx += s_lay->mem_2;
 	}
-	draw_pie(x, y + (p->big ? -1 : drop), a, &a->swap, GREEN);
+	draw_pie(x, y + drop, a, &a->swap, GREEN);
 	gfx_text(tx, y, f, TEXT, "Swap");
 	if (m->swap_total)
 		draw_used(tx, y + line, line, f, m->swap_used, m->swap_total, narrow);
@@ -785,11 +880,12 @@ static void draw_section(const model_t *m, int sec, float phase)
 	}
 	bool net = sec == SEC_NET;
 	const flow_t *flow = net ? &m->net : &m->disk;
+	bool side = !p.big || s_lay->side;
 	int x = p.plot.x + dp(6);
-	int x2 = p.big ? x : x + s_lay->flow_2;
-	int y2 = p.big ? p.legend + dp(33) : p.legend;
-	int right = p.big ? x + dp(200) : s_lay->flow_end[0];
-	int right2 = p.big ? right : s_lay->flow_end[1];
+	int x2 = side ? x + s_lay->flow_2 : x;
+	int y2 = side ? p.legend : p.legend + dp(33);
+	int right = side ? s_lay->flow_end[0] : x + dp(200);
+	int right2 = side ? s_lay->flow_end[1] : right;
 	draw_flow(x, p.legend, right, &p, !net, BLUE, net ? "Receiving" : "Reading", flow->in,
 		net ? "Total Received" : "Total Read", flow->in_total);
 	draw_flow(x2, y2, right2, &p, net, ORANGE, net ? "Sending" : "Writing", flow->out,
@@ -821,29 +917,30 @@ static void fit_text(int x, int y, int max, const font_t *f, const char *s, bool
 
 static void draw_processes(const model_t *m)
 {
+	bool two = !s_lay->id_end;
 	int x = dp(10);
 	int y = s_lay->tabs + dp(3);
-	int drop = dp(s_tall ? 7 : 4);
-	int spare = (s_lay->proc_h - dp(s_tall ? 27 : 20)) / 2;
+	int drop = dp(two ? 7 : 4);
+	int spare = (s_lay->proc_h - dp(two ? 27 : 20)) / 2;
 	char s[24];
 
 	gfx_text(x, y, s_font->bold, TEXT, "Process Name");
 	gfx_text_right(s_lay->cpu_end, y, s_font->bold, TEXT, "% CPU");
-	if (!s_tall)
+	if (!two)
 		gfx_text_right(s_lay->id_end, y, s_font->bold, TEXT, "ID");
 	gfx_text_right(s_lay->mem_end, y, s_font->bold, TEXT, "Memory");
 	y += dp(14);
-	for (int i = 0; i < m->nprocs; i++) {
+	for (int i = 0; i < m->nprocs && i < s_lay->procs; i++) {
 		const proc_t *p = &m->procs[i];
 		int at = y + spare;
 		gfx_fill(0, y, s_lay->w, 1, SELECTED);
-		fit_text(x, at + dp(s_tall ? 3 : 4), s_lay->name_w, s_font->large, p->name, false);
+		fit_text(x, at + dp(two ? 3 : 4), s_lay->name_w, s_font->large, p->name, false);
 		snprintf(s, sizeof(s), "%.1f", p->cpu);
 		gfx_text_right(s_lay->cpu_end, at + drop, s_font->large, TEXT, s);
 		size_text(s, sizeof(s), p->mem, false, "");
 		gfx_text_right(s_lay->mem_end, at + drop, s_font->large, TEXT, s);
-		snprintf(s, sizeof(s), "%s%d", s_tall ? "ID " : "", p->pid);
-		if (s_tall)
+		snprintf(s, sizeof(s), "%s%d", two ? "ID " : "", p->pid);
+		if (two)
 			gfx_text(x, at + dp(16), s_font->tiny, FAINT, s);
 		else
 			gfx_text_right(s_lay->id_end, at + dp(4), s_font->large, TEXT, s);
@@ -913,7 +1010,7 @@ static void draw_buttons(void)
 		rect_t r = button_place(i, n);
 		bool yes = b[i] == BUTTON_YES;
 		const char *name = yes ? "Yes" : b[i] == BUTTON_NO ? "No" : b[i] == BUTTON_CANCEL ? "Cancel" :
-			s_radio->state == RADIO_ALONE ? "Pair with Bluetooth" : "Pair another PC";
+			s_radio->state <= RADIO_ALONE ? "Pair with Bluetooth" : "Pair another PC";
 		gfx_round(r.x, r.y, r.w, r.h, dp(8), yes ? BLUE : SELECTED);
 		gfx_text_center(r.x + r.w / 2, r.y + (r.h - s_font->title->height) / 2, s_font->title, yes ? WHITE : TEXT, name);
 	}
@@ -922,6 +1019,7 @@ static void draw_buttons(void)
 static void draw_waiting(void)
 {
 	static const char *const why[RADIO_PAIRING] = {
+		[RADIO_BROKEN] = "The Bluetooth chip isn't answering",
 		[RADIO_ALONE] = "cyd-sys-monitor isn't sending yet",
 		[RADIO_LOOKING] = "Connecting over Bluetooth",
 		[RADIO_UNANSWERED] = "It isn't answering",
@@ -949,12 +1047,13 @@ static void draw_pairing(void)
 {
 	int x = s_lay->w / 2;
 	int y = s_lay->h / 2;
-	char s[8];
+	char s[48];
 
 	if (s_radio->state == RADIO_PAIRING) {
+		snprintf(s, sizeof(s), "search and pick %s", s_radio->name);
 		gfx_text_center(x, y - dp(48), s_font->title, TEXT, s_radio->again ? "That didn't work, one more time" : "Pair with Bluetooth");
 		gfx_text_center(x, y - dp(24), s_font->large, TEXT, "In the PC's Bluetooth settings,");
-		gfx_text_center(x, y - dp(7), s_font->large, TEXT, "search and pick CYD Sys Monitor");
+		gfx_text_center(x, y - dp(7), s_font->large, TEXT, s);
 	} else {
 		snprintf(s, sizeof(s), "%06u", (unsigned)(s_radio->number % 1000000));
 		gfx_text_center(x, y - dp(54), s_font->title, TEXT, s_radio->state == RADIO_NUMBER ? "Does the PC show this number?" : "Now confirm it on the PC");
@@ -992,7 +1091,7 @@ void ui_light_mode(bool on)
 void ui_portrait(bool on)
 {
 	s_tall = on;
-	s_lay = &s_layouts[s_big][on];
+	s_lay = &s_layouts[s_size][on];
 	place_tabs();
 }
 
@@ -1003,12 +1102,12 @@ rect_t ui_screen(void)
 
 int ui_long(void)
 {
-	return s_layouts[s_big][0].w;
+	return s_layouts[s_size][0].w;
 }
 
 int ui_short(void)
 {
-	return s_layouts[s_big][0].h;
+	return s_layouts[s_size][0].h;
 }
 
 void ui_setup(int step, bool again)
@@ -1100,4 +1199,9 @@ bool ui_tap(int x, int y)
 int ui_tab(void)
 {
 	return s_tab;
+}
+
+int ui_procs(void)
+{
+	return s_lay->procs;
 }

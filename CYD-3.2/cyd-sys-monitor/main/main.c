@@ -75,11 +75,13 @@ static void hello(void)
 
 	snprintf(s, sizeof(s), "V,%s,%d,%d,%d", VERSION, ui_tab(), s_light_mode, s_turn * 90);
 	link_send(s);
+	snprintf(s, sizeof(s), "W,%d", ui_procs());
+	link_send(s);
 }
 
 static void send_screen(void)
 {
-	static char s[UI_MAX_LONG * 6 + 16];
+	static char s[DISPLAY_LONG * 6 + 16];
 	rect_t all = ui_screen();
 	int most = STRIP_PIXELS / all.w;
 	float at = phase();

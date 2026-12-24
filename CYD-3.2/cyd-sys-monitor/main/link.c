@@ -1,6 +1,7 @@
 #include <string.h>
 #include "driver/uart.h"
 #include "esp_timer.h"
+#include "display.h"
 #include "link.h"
 #include "model.h"
 #include "radio.h"
@@ -9,7 +10,7 @@
 #define BAUD 115200
 #define RX_BYTES 8192
 #define LINE_BYTES 256
-#define SEND_MAX 3072
+#define SEND_MAX (DISPLAY_LONG * 6 + 32)
 #define USB_QUIET_US 3000000
 
 typedef struct {

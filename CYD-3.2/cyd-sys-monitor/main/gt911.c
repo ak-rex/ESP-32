@@ -3,13 +3,23 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 #include "gt911.h"
 #include "ui.h"
 
+#if CONFIG_IDF_TARGET_ESP32P4
+#define PIN_SDA 45
+#define PIN_SCL 46
+#define PIN_RST 40
+#define PIN_INT 42
+#define TURNED 0
+#else
 #define PIN_SDA 33
 #define PIN_SCL 32
 #define PIN_RST 25
 #define PIN_INT 21
+#define TURNED 1
+#endif
 #define CLOCK_HZ 400000
 #define WAIT_MS 20
 #define REG_SIZE 0x8048
@@ -86,8 +96,8 @@ bool gt911_init(void)
 		i2c_del_master_bus(bus);
 		return false;
 	}
-	s_max_x = ui_short();
-	s_max_y = ui_long();
+	s_max_x = TURNED ? ui_short() : ui_long();
+	s_max_y = TURNED ? ui_long() : ui_short();
 	if (get(REG_SIZE, size, sizeof(size)) == ESP_OK) {
 		int w = size[0] | size[1] << 8;
 		int h = size[2] | size[3] << 8;
@@ -111,8 +121,10 @@ bool gt911_read(int *x, int *y)
 		put(REG_STATUS, 0);
 		s_seen = now;
 		if (s_down) {
-			s_x = ui_long() - 1 - (p[2] | p[3] << 8) * ui_long() / s_max_y;
-			s_y = (p[0] | p[1] << 8) * ui_short() / s_max_x;
+			int px = p[0] | p[1] << 8;
+			int py = p[2] | p[3] << 8;
+			s_x = TURNED ? ui_long() - 1 - py * ui_long() / s_max_y : px * ui_long() / s_max_x;
+			s_y = TURNED ? px * ui_short() / s_max_x : py * ui_short() / s_max_y;
 		}
 	} else if (now - s_seen > LOST_US) {
 		s_down = false;

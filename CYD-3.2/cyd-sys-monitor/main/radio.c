@@ -50,7 +50,7 @@ typedef struct {
 } pc_t;
 
 static QueueHandle_t s_news;
-static radio_t s_now;
+static radio_t s_now = {.name = NAME};
 static bool s_changed;
 static pc_t s_pc;
 static bool s_known;

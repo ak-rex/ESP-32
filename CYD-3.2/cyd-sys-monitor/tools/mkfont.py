@@ -10,11 +10,17 @@ FONTS = [
 	("font_12", REGULAR, 12, None),
 	("font_13", REGULAR, 13, None),
 	("font_16", REGULAR, 16, None),
+	("font_18", REGULAR, 18, None),
+	("font_20", REGULAR, 20, None),
+	("font_24", REGULAR, 24, None),
 	("font_10b", BOLD, 10, None),
 	("font_13b", BOLD, 13, None),
 	("font_17b", BOLD, 17, None),
+	("font_20b", BOLD, 20, None),
+	("font_26b", BOLD, 26, None),
 	("font_30b", BOLD, 30, "0123456789"),
 	("font_40b", BOLD, 40, "0123456789"),
+	("font_60b", BOLD, 60, "0123456789"),
 ]
 TALL = "bdfhklgjpqy()0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ%/"
 PAD = 32

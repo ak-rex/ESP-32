@@ -13,7 +13,7 @@
 #include <systemd/sd-bus.h>
 #include <systemd/sd-event.h>
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 #define DOOR "cyd-sys-monitor"
 #define RETRY_US 2000000
 #define ONLY_ONE "com.ak_rex.CydSysMonitorTray"

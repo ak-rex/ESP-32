@@ -17,6 +17,25 @@
         "links": [
           { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CrowPanel-P4/adsb-radar" }
         ]
+      },
+      {
+        "name": "cyd-sys-monitor",
+        "manifest": "CYD-3.2/cyd-sys-monitor/manifest.json",
+        "tags": ["Linux", "System monitor", "Bluetooth"],
+        "description": "Live Linux system monitor in dark or light mode, landscape or portrait: CPU, memory, network and disk graphs, the busiest processes and your drives, sent from the PC over USB or Bluetooth.",
+        "notes": [
+          "Plug into the USB-C port marked UART (J1).",
+          "V1.x and V2.0 boards are told apart by the chip, so the right build is picked for you.",
+          "It needs the cyd-sys-monitor program on the PC to show anything, version 0.3 or newer. After flashing, download it below and open the file to install it. It runs on Debian, Ubuntu, Linux Mint and Raspberry Pi OS.",
+          "Flashing clears the Bluetooth pairing and what other firmware saved on the panel, like adsb-radar's Wi-Fi. The SD card is not touched.",
+          "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free.",
+          "If the screen stays black after flashing, press reset."
+        ],
+        "links": [
+          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-amd64.deb" },
+          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-arm64.deb" },
+          { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
+        ]
       }
     ]
   },
@@ -36,8 +55,8 @@
           "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free."
         ],
         "links": [
-          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
-          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
+          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-amd64.deb" },
+          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-arm64.deb" },
           { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
         ]
       }
@@ -59,8 +78,8 @@
           "If cyd-sys-monitor is already running, pick Exit in its tray menu before flashing so the serial port is free."
         ],
         "links": [
-          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb" },
-          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb" },
+          { "label": "x86_64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-amd64.deb" },
+          { "label": "arm64 (.deb)", "url": "https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-arm64.deb" },
           { "label": "README", "url": "https://github.com/ak-rex/ESP-32/tree/main/CYD-3.2/cyd-sys-monitor" }
         ]
       }

@@ -102,7 +102,7 @@ static bool is_st7796(void)
 	return yes;
 }
 
-bool display_init(int turn)
+int display_init(int turn)
 {
 	esp_lcd_panel_io_handle_t io;
 	const spi_bus_config_t bus = {
@@ -144,7 +144,7 @@ bool display_init(int turn)
 	ESP_ERROR_CHECK(esp_lcd_panel_invert_color(s_panel, !s_big));
 	display_turn(turn);
 	ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(s_panel, true));
-	return s_big;
+	return s_big ? 480 : 320;
 }
 
 void display_turn(int turn)

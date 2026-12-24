@@ -1,6 +1,7 @@
 #define _DEFAULT_SOURCE
 #include <ctype.h>
 #include <dirent.h>
+#include <endian.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -22,22 +23,38 @@
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
+#include <systemd/sd-bus.h>
 
-#define VERSION "0.2"
+#define VERSION "0.3"
 #define USB_VENDOR "1a86"
-#define USB_PRODUCT "7523"
+#define USB_CYD "7523"
+#define USB_CROWPANEL "7522"
 #define MAX_PORTS 32
 #define RADIO_CHANNEL 22
 #define RFCOMM 3
 #define RADIO_SECURITY 4
+#define RADIO_BIGGEST_WRITE 12
 #define PAIRED_BY_NUMBER 3
+#define L2CAP 0
+#define PANEL_PORT 0xCD
+#define PANEL_UUID "b43ca318-742c-480c-b93b-5cc80152883b"
+#define PUBLIC_ADDRESS 1
+#define RANDOM_ADDRESS 2
+#define PANEL_ANSWER_MS 3000
+#define BLUEZ "org.bluez"
+#define BLUEZ_ANSWER_US 2000000
+#define OBJECTS "org.freedesktop.DBus.ObjectManager"
+#define APP_PATH "/com/ak_rex/CydSysMonitor"
+#define MAX_ADAPTERS 4
+#define MAX_PANELS 8
 #define DOOR "cyd-sys-monitor"
 #define MAX_TRAYS 8
 #define TICK_MS 1000
 #define GREETINGS 10
 #define FIRST_PROCS_MS 300
 #define MAX_CPUS 32
-#define MAX_PROCS 10
+#define PROCS 10
+#define MAX_PROCS 20
 #define MAX_DISKS 5
 #define KERNEL_THREAD 0x00200000
 #define KERNEL_SHOWN_AT 1.0f
@@ -91,6 +108,25 @@ typedef struct {
 	uint8_t key_size;
 } radio_security_t;
 
+typedef struct {
+	sa_family_t family;
+	uint16_t port;
+	uint8_t address[6];
+	uint16_t channel;
+	uint8_t kind;
+} panel_address_t;
+
+typedef struct {
+	const char *path;
+	const char *adapter;
+	const char *address;
+	const char *kind;
+	bool takes_apps;
+	bool panel;
+	int paired;
+	int connected;
+} thing_t;
+
 static volatile sig_atomic_t s_stop;
 static other_t s_other[MAX_PORTS];
 static int s_nother;
@@ -102,9 +138,12 @@ static size_t s_in_len;
 static bool s_found;
 static int s_link = -1;
 static int s_ear = -1;
+static sd_bus *s_bus;
+static bool s_look;
 static bool s_radio;
 static int s_tab;
 static bool s_tab_changed;
+static int s_rows = PROCS;
 static char s_state[48];
 static const char *s_wish[WISHES];
 static int s_door = -1;
@@ -147,12 +186,21 @@ static void put(const char *fmt, ...)
 	s_len += sprintf(s_out + s_len, "$%s*%02X\n", body, sum);
 }
 
+static size_t biggest_write(int fd)
+{
+	uint16_t bytes;
+	socklen_t n = sizeof(bytes);
+
+	return getsockopt(fd, SOL_BLUETOOTH, RADIO_BIGGEST_WRITE, &bytes, &n) || !bytes ? sizeof(s_out) : bytes;
+}
+
 static bool flush(int fd)
 {
+	size_t max = biggest_write(fd);
 	size_t done = 0;
 
 	while (done < s_len) {
-		ssize_t n = write(fd, s_out + done, s_len - done);
+		ssize_t n = write(fd, s_out + done, s_len - done < max ? s_len - done : max);
 		if (n > 0) {
 			done += n;
 			continue;
@@ -434,13 +482,13 @@ static void put_processes(void)
 		const task_t *t = &s_task[i];
 		if (t->kernel && t->cpu < KERNEL_SHOWN_AT)
 			continue;
-		int k = n < MAX_PROCS ? n++ : MAX_PROCS;
+		int k = n < s_rows ? n++ : s_rows;
 		while (k > 0 && (t->cpu > top[k - 1]->cpu || (t->cpu == top[k - 1]->cpu && t->ticks > top[k - 1]->ticks))) {
-			if (k < MAX_PROCS)
+			if (k < s_rows)
 				top[k] = top[k - 1];
 			k--;
 		}
-		if (k < MAX_PROCS)
+		if (k < s_rows)
 			top[k] = t;
 	}
 	for (int i = 0; i < n; i++) {
@@ -621,7 +669,11 @@ static void read_reply(int fd)
 		s_in_len = 0;
 		char version[16];
 		int tab;
+		int rows;
 		char *v = strstr(s_in, "$V,");
+		char *w = strstr(s_in, "$W,");
+		if (w && sscanf(w, "$W,%d", &rows) == 1 && rows > 0)
+			s_rows = rows < MAX_PROCS ? rows : MAX_PROCS;
 		if (!v || sscanf(v, "$V,%15[^,],%d", version, &tab) != 2)
 			continue;
 		s_found = true;
@@ -633,11 +685,30 @@ static void read_reply(int fd)
 	}
 }
 
-static int link_open(const char *path)
+static bool in_use(const struct stat *s)
 {
-	int fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+	char line[256];
+	char want[64];
+	FILE *f = fopen("/proc/locks", "re");
+	bool found = false;
+
+	snprintf(want, sizeof(want), " %02x:%02x:%lu ", major(s->st_dev), minor(s->st_dev), (unsigned long)s->st_ino);
+	while (f && !found && fgets(line, sizeof(line), f))
+		found = strstr(line, want);
+	if (f)
+		fclose(f);
+	return found;
+}
+
+static int link_open(const char *path, const struct stat *s)
+{
 	struct termios t;
 
+	if (in_use(s)) {
+		errno = EBUSY;
+		return -1;
+	}
+	int fd = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
 	if (fd < 0)
 		return -1;
 	if (flock(fd, LOCK_EX | LOCK_NB) || tcgetattr(fd, &t)) {
@@ -661,6 +732,7 @@ static bool greet(int fd)
 {
 	s_found = false;
 	s_tab = TAB_RESOURCES;
+	s_rows = PROCS;
 	s_in_len = 0;
 	s_tab_changed = false;
 	for (int i = 0; i < GREETINGS && !s_stop && !s_found; i++) {
@@ -711,7 +783,7 @@ static int try_port(const char *path)
 
 	if (stat(path, &s) || ruled_out(&s))
 		return -1;
-	int fd = link_open(path);
+	int fd = link_open(path, &s);
 	bool *told = &s_told[minor(s.st_rdev) % MAX_PORTS];
 	if (fd < 0) {
 		if (!*told && errno == EBUSY)
@@ -743,13 +815,30 @@ static int find_usb(void)
 		char path[32];
 		snprintf(port, sizeof(port), "ttyUSB%d", i);
 		snprintf(path, sizeof(path), "/dev/%s", port);
-		if (!usb_id_is(port, "idVendor", USB_VENDOR) || !usb_id_is(port, "idProduct", USB_PRODUCT))
+		if (!usb_id_is(port, "idVendor", USB_VENDOR))
+			continue;
+		if (!usb_id_is(port, "idProduct", USB_CYD) && !usb_id_is(port, "idProduct", USB_CROWPANEL))
 			continue;
 		int fd = try_port(path);
 		if (fd >= 0)
 			return fd;
 	}
 	return -1;
+}
+
+static void close_bus(void)
+{
+	s_bus = sd_bus_close_unref(s_bus);
+}
+
+static void hear_bus(void)
+{
+	int r = 0;
+
+	while (s_bus && !s_stop && (r = sd_bus_process(s_bus, NULL)) > 0)
+		;
+	if (r < 0)
+		close_bus();
 }
 
 static void prefer_usb(void)
@@ -764,6 +853,7 @@ static void prefer_usb(void)
 		return;
 	}
 	close(s_link);
+	close_bus();
 	s_link = fd;
 }
 
@@ -790,8 +880,10 @@ static void run(bool two_way)
 			put_processes();
 		}
 		if (t >= next) {
-			if (s_radio)
+			if (s_radio) {
 				prefer_usb();
+				hear_bus();
+			}
 			put_sample();
 			next += TICK_MS;
 			if (next <= t)
@@ -867,10 +959,204 @@ static void close_ear(void)
 	s_ear = -1;
 }
 
-static int take_call(int ms)
+static int on_change(sd_bus_message *m, void *data, sd_bus_error *err)
 {
-	open_ear();
+	(void)m;
+	(void)data;
+	(void)err;
+	s_look = true;
+	return 0;
+}
+
+static int get_uuids(sd_bus *bus, const char *path, const char *face, const char *name, sd_bus_message *reply, void *data, sd_bus_error *err)
+{
+	(void)bus;
+	(void)path;
+	(void)face;
+	(void)name;
+	(void)data;
+	(void)err;
+	return sd_bus_message_append(reply, "as", 1, PANEL_UUID);
+}
+
+static const sd_bus_vtable s_profile[] = {
+	SD_BUS_VTABLE_START(0),
+	SD_BUS_PROPERTY("UUIDs", "as", get_uuids, 0, SD_BUS_VTABLE_PROPERTY_CONST),
+	SD_BUS_VTABLE_END,
+};
+
+static void open_bus(void)
+{
+	static bool told;
+	int r;
+
+	if (s_bus || !has_bluetooth())
+		return;
+	s_look = true;
+	if ((r = sd_bus_open_system(&s_bus)) >= 0 &&
+		(r = sd_bus_add_object_manager(s_bus, NULL, APP_PATH)) >= 0 &&
+		(r = sd_bus_add_object_vtable(s_bus, NULL, APP_PATH "/profile", BLUEZ ".GattProfile1", s_profile, NULL)) >= 0 &&
+		(r = sd_bus_add_match(s_bus, NULL, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" BLUEZ "'",
+			on_change, NULL)) >= 0 &&
+		(r = sd_bus_add_match(s_bus, NULL, "type='signal',sender='" BLUEZ "',interface='" OBJECTS "'", on_change, NULL)) >= 0 &&
+		(r = sd_bus_add_match(s_bus, NULL, "type='signal',sender='" BLUEZ "',member='PropertiesChanged',arg0='" BLUEZ ".Device1'",
+			on_change, NULL)) >= 0) {
+		told = false;
+		return;
+	}
+	if (!told)
+		fprintf(stderr, "cyd-sys-monitor: the system bus doesn't let us in, so a CrowPanel only works by USB: %s\n", strerror(-r));
+	told = true;
+	close_bus();
+}
+
+static bool lists_panel(sd_bus_message *m)
+{
+	const char *uuid;
+	bool found = false;
+
+	sd_bus_message_enter_container(m, 'v', "as");
+	sd_bus_message_enter_container(m, 'a', "s");
+	while (sd_bus_message_read(m, "s", &uuid) > 0)
+		found |= !strcasecmp(uuid, PANEL_UUID);
+	sd_bus_message_exit_container(m);
+	sd_bus_message_exit_container(m);
+	return found;
+}
+
+static void read_thing(sd_bus_message *m, thing_t *t)
+{
+	const char *name;
+
+	sd_bus_message_read(m, "o", &t->path);
+	sd_bus_message_enter_container(m, 'a', "{sa{sv}}");
+	while (sd_bus_message_enter_container(m, 'e', "sa{sv}") > 0) {
+		if (sd_bus_message_read(m, "s", &name) > 0)
+			t->takes_apps |= !strcmp(name, BLUEZ ".GattManager1");
+		sd_bus_message_enter_container(m, 'a', "{sv}");
+		while (sd_bus_message_enter_container(m, 'e', "sv") > 0) {
+			if (sd_bus_message_read(m, "s", &name) <= 0)
+				return;
+			if (!strcmp(name, "Address"))
+				sd_bus_message_read(m, "v", "s", &t->address);
+			else if (!strcmp(name, "AddressType"))
+				sd_bus_message_read(m, "v", "s", &t->kind);
+			else if (!strcmp(name, "Adapter"))
+				sd_bus_message_read(m, "v", "o", &t->adapter);
+			else if (!strcmp(name, "Paired"))
+				sd_bus_message_read(m, "v", "b", &t->paired);
+			else if (!strcmp(name, "Connected"))
+				sd_bus_message_read(m, "v", "b", &t->connected);
+			else if (!strcmp(name, "UUIDs"))
+				t->panel = lists_panel(m);
+			else
+				sd_bus_message_skip(m, "v");
+			sd_bus_message_exit_container(m);
+		}
+		sd_bus_message_exit_container(m);
+		sd_bus_message_exit_container(m);
+	}
+	sd_bus_message_exit_container(m);
+}
+
+static panel_address_t address_of(const thing_t *t, int port)
+{
+	panel_address_t a = {.family = AF_BLUETOOTH, .port = htole16(port), .kind = PUBLIC_ADDRESS};
+	uint8_t *b = a.address;
+
+	if (t->address)
+		sscanf(t->address, "%hhx:%hhx:%hhx:%hhx:%hhx:%hhx", &b[5], &b[4], &b[3], &b[2], &b[1], &b[0]);
+	if (t->kind && !strcmp(t->kind, "random"))
+		a.kind = RANDOM_ADDRESS;
+	return a;
+}
+
+static int call_panel(const thing_t *adapter, const thing_t *panel)
+{
+	const panel_address_t here = address_of(adapter, 0);
+	const panel_address_t there = address_of(panel, PANEL_PORT);
+	const radio_security_t want = {.level = PAIRED_BY_NUMBER};
+	int fd = socket(AF_BLUETOOTH, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, L2CAP);
+	struct pollfd p = {.fd = fd, .events = POLLOUT};
+	int err;
+	socklen_t n = sizeof(err);
+
+	if (fd < 0)
+		return -1;
+	if (!setsockopt(fd, SOL_BLUETOOTH, RADIO_SECURITY, &want, sizeof(want)) &&
+		!bind(fd, (const struct sockaddr *)&here, sizeof(here)) &&
+		(!connect(fd, (const struct sockaddr *)&there, sizeof(there)) || errno == EINPROGRESS) &&
+		poll(&p, 1, PANEL_ANSWER_MS) > 0 && !getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &n) && !err)
+		return fd;
+	close(fd);
+	return -1;
+}
+
+static sd_bus_message *ask_bluez(void)
+{
+	sd_bus_message *m = NULL;
+	sd_bus_message *reply = NULL;
+
+	if (sd_bus_message_new_method_call(s_bus, &m, BLUEZ, "/", OBJECTS, "GetManagedObjects") >= 0 &&
+		sd_bus_message_set_auto_start(m, false) >= 0)
+		sd_bus_call(s_bus, m, BLUEZ_ANSWER_US, NULL, &reply);
+	sd_bus_message_unref(m);
+	return reply;
+}
+
+static void sign_up(const char *adapter)
+{
+	sd_bus_call_method_async(s_bus, NULL, BLUEZ, adapter, BLUEZ ".GattManager1", "RegisterApplication", NULL, NULL, "oa{sv}", APP_PATH, 0);
+}
+
+static void sign_off(const char *adapter)
+{
+	sd_bus_call_method_async(s_bus, NULL, BLUEZ, adapter, BLUEZ ".GattManager1", "UnregisterApplication", NULL, NULL, "o", APP_PATH);
+}
+
+static int find_panel(void)
+{
+	thing_t adapter[MAX_ADAPTERS];
+	thing_t panel[MAX_PANELS];
+	int adapters = 0;
+	int panels = 0;
+	int fd = -1;
+
+	open_bus();
+	hear_bus();
+	if (!s_bus || !s_look)
+		return -1;
+	s_look = false;
+	sd_bus_message *m = ask_bluez();
+	if (!m)
+		return -1;
+	sd_bus_message_enter_container(m, 'a', "{oa{sa{sv}}}");
+	while (sd_bus_message_enter_container(m, 'e', "oa{sa{sv}}") > 0) {
+		thing_t t = {0};
+		read_thing(m, &t);
+		if (t.takes_apps && adapters < MAX_ADAPTERS)
+			adapter[adapters++] = t;
+		else if (t.adapter && t.panel && t.paired && t.connected && panels < MAX_PANELS)
+			panel[panels++] = t;
+		sd_bus_message_exit_container(m);
+	}
+	for (int i = 0; i < adapters; i++)
+		sign_up(adapter[i].path);
+	for (int i = 0; i < panels; i++)
+		for (int j = 0; j < adapters && fd < 0 && !s_stop; j++)
+			if (!strcmp(panel[i].adapter, adapter[j].path) && (fd = call_panel(&adapter[j], &panel[i])) >= 0) {
+				sign_off(adapter[j].path);
+				sign_up(adapter[j].path);
+			}
+	s_look = panels > 0;
+	sd_bus_message_unref(m);
+	return fd;
+}
+
+static int answer_ear(int ms)
+{
 	struct pollfd p = {.fd = s_ear, .events = POLLIN};
+
 	if (s_stop || poll(&p, 1, ms) <= 0)
 		return -1;
 	int fd = accept(s_ear, NULL, NULL);
@@ -881,6 +1167,17 @@ static int take_call(int ms)
 	}
 	fcntl(fd, F_SETFD, FD_CLOEXEC);
 	fcntl(fd, F_SETFL, O_NONBLOCK);
+	return fd;
+}
+
+static int take_call(int ms)
+{
+	open_ear();
+	int fd = find_panel();
+	if (fd < 0)
+		fd = answer_ear(ms);
+	if (fd < 0)
+		return -1;
 	if (greet(fd)) {
 		fprintf(stderr, "cyd-sys-monitor: display found over Bluetooth\n");
 		return fd;
@@ -895,6 +1192,8 @@ static void serve(int fd, bool radio)
 	s_link = fd;
 	s_radio = radio;
 	close_ear();
+	if (!radio)
+		close_bus();
 	open_door();
 	run(true);
 	close_door();
@@ -933,6 +1232,7 @@ int main(int argc, char **argv)
 
 	if (arg && !strcmp(arg, "-")) {
 		s_tab = TAB_ALL;
+		s_rows = MAX_PROCS;
 		s_link = STDOUT_FILENO;
 		run(false);
 		s_stop = 1;

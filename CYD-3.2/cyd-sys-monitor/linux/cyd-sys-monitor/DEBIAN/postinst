@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 systemctl daemon-reload || true
+systemctl stop cyd-sys-monitor.service || true
+systemd-sysusers cyd-sys-monitor.conf
 systemctl enable cyd-sys-monitor.service
 systemctl restart cyd-sys-monitor.service || true
 pkill -f '(^|/)cyd-sys-monitor-tray$' || true

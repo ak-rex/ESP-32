@@ -8,6 +8,7 @@
 
 typedef enum {
 	RADIO_OFF,
+	RADIO_BROKEN,
 	RADIO_ALONE,
 	RADIO_LOOKING,
 	RADIO_UNANSWERED,
@@ -22,6 +23,7 @@ typedef struct {
 	radio_state_t state;
 	bool again;
 	uint32_t number;
+	const char *name;
 	char pc[RADIO_NAME];
 } radio_t;
 

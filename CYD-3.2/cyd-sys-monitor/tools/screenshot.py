@@ -61,6 +61,7 @@ class Panel:
 			body = unwrap(self.s.readline())
 			if body:
 				yield body
+				end = time.time() + seconds
 
 	def start_feed(self, program="cyd-sys-monitor"):
 		self.feed = subprocess.Popen([program, "-"], stdout=subprocess.PIPE)
@@ -76,7 +77,7 @@ class Panel:
 			w = h = 0
 			rows = {}
 			self.send("S")
-			for body in self.read(40):
+			for body in self.read(10):
 				part = body.split(",")
 				if part[0] == "S":
 					w, h = int(part[1]), int(part[2])

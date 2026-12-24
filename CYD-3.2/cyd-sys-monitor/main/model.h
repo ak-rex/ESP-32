@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 #define MAX_CPUS 32
-#define MAX_PROCS 10
+#define MAX_PROCS 20
 #define MAX_DISKS 5
 #define HISTORY 64
 

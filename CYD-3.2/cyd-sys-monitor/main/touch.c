@@ -1,5 +1,6 @@
 #include <string.h>
 #include "esp_log.h"
+#include "sdkconfig.h"
 #include "gt911.h"
 #include "store.h"
 #include "touch.h"
@@ -8,34 +9,42 @@
 
 #define KEY "touch"
 
-typedef enum {
-	NONE,
-	GT911,
-	XPT2046,
+typedef struct {
+	const char *name;
+	bool (*init)(void);
+	bool (*read)(int *x, int *y);
+	bool setup;
 } chip_t;
 
 static const char *TAG = "touch";
-static const char *const s_name[] = {"no touch chip found", "GT911", "XPT2046"};
-static chip_t s_chip;
+static const chip_t s_chips[] = {
+#if CONFIG_IDF_TARGET_ESP32
+	{"XPT2046", xpt2046_init, xpt2046_read, true},
+#endif
+	{"GT911", gt911_init, gt911_read, false},
+};
+static const chip_t *s_chip;
 static calib_t s_calib;
 static bool s_ready = true;
 
 void touch_init(void)
 {
-	s_chip = xpt2046_init() ? XPT2046 : gt911_init() ? GT911 : NONE;
-	if (s_chip == XPT2046)
+	for (int i = 0; i < sizeof(s_chips) / sizeof(s_chips[0]) && !s_chip; i++)
+		if (s_chips[i].init())
+			s_chip = &s_chips[i];
+	if (s_chip && s_chip->setup)
 		s_ready = store_get(KEY, &s_calib, sizeof(s_calib)) && calib_ok(&s_calib);
-	ESP_LOGI(TAG, "%s%s", s_name[s_chip], s_ready ? "" : ", not set up yet");
+	ESP_LOGI(TAG, "%s%s", s_chip ? s_chip->name : "no touch chip found", s_ready ? "" : ", not set up yet");
 }
 
 bool touch_read(int *x, int *y)
 {
-	return s_chip == XPT2046 ? xpt2046_read(x, y) : s_chip == GT911 && gt911_read(x, y);
+	return s_chip && s_chip->read(x, y);
 }
 
 void touch_map(int turn, int *x, int *y)
 {
-	if (s_chip == XPT2046)
+	if (s_chip && s_chip->setup)
 		calib_map(&s_calib, ui_long(), ui_short(), *x, *y, x, y);
 	for (int i = 0; i < turn; i++) {
 		int across = *x;
@@ -51,7 +60,7 @@ bool touch_needs_setup(void)
 
 void touch_forget(void)
 {
-	s_ready = s_chip != XPT2046;
+	s_ready = !s_chip || !s_chip->setup;
 }
 
 bool touch_setup(int turn, const int raw[CALIB_POINTS][2])

@@ -8,8 +8,9 @@ static model_t s_model;
 static uint16_t s_whole[UI_MAX_LONG * UI_MAX_SHORT];
 static uint16_t s_part[UI_MAX_LONG * UI_MAX_SHORT];
 static rect_t s_all;
-static const char *s_mode;
+static char s_mode[48];
 static radio_t s_radio = {.number = 48213, .pc = "workshop"};
+static bool s_p4;
 
 static void render(uint16_t *px, rect_t r, float phase, bool linked)
 {
@@ -68,37 +69,34 @@ static void shot(const char *dir, const char *name, bool linked)
 		exit(1);
 }
 
-static void bluetooth(const char *dir)
+static void waiting(const char *dir)
 {
 	static const struct {
 		radio_state_t state;
 		const char *name;
-	} page[] = {{RADIO_ALONE, "waiting"}, {RADIO_UNANSWERED, "paired"}, {RADIO_PAIRING, "pairing"}, {RADIO_NUMBER, "number"}, {RADIO_AGREED, "confirm"}};
+	} page[] = {{RADIO_ALONE, "waiting"}, {RADIO_UNANSWERED, "paired"}, {RADIO_PAIRING, "pairing"}, {RADIO_NUMBER, "number"}, {RADIO_AGREED, "confirm"}, {RADIO_BROKEN, "no-chip"}};
 
-	for (int i = 0; i < 5; i++) {
+	s_radio.name = s_p4 ? "CrowPanel Sys Monitor" : "CYD Sys Monitor";
+	for (int i = 0; i < 5 + s_p4; i++) {
 		s_radio.state = page[i].state;
 		shot(dir, page[i].name, false);
 	}
 	s_radio.state = RADIO_OPEN;
 }
 
-static void pages(const char *dir, bool big, bool portrait, bool light)
+static void pages(const char *dir, const char *size, bool portrait, bool light)
 {
-	static const char *const mode[2][2][2] = {
-		{{"", "light-"}, {"portrait-", "portrait-light-"}},
-		{{"big-", "big-light-"}, {"big-portrait-", "big-portrait-light-"}},
-	};
 	int top;
 	int part;
 
 	ui_portrait(portrait);
 	ui_light_mode(light);
 	s_all = ui_screen();
-	s_mode = mode[big][portrait][light];
+	snprintf(s_mode, sizeof(s_mode), "%s%s%s", size, portrait ? "portrait-" : "", light ? "light-" : "");
 	top = portrait ? s_all.h / 10 : s_all.h * 3 / 40;
 	part = (s_all.h - top) / 4;
 	ui_tap(30, 5);
-	bluetooth(dir);
+	waiting(dir);
 	shot(dir, "overview", true);
 	ui_tap(100, top + part / 2);
 	shot(dir, "cpu", true);
@@ -115,6 +113,8 @@ static void pages(const char *dir, bool big, bool portrait, bool light)
 	shot(dir, "processes", true);
 	ui_tap(s_all.w - 40, 5);
 	shot(dir, "files", true);
+	if (s_p4)
+		return;
 	ui_setup(1, false);
 	shot(dir, "setup", true);
 	ui_setup(-1, false);
@@ -122,6 +122,10 @@ static void pages(const char *dir, bool big, bool portrait, bool light)
 
 int main(int argc, char **argv)
 {
+	static const struct {
+		int wide;
+		const char *name;
+	} size[] = {{320, ""}, {480, "big-"}, {1024, "crowpanel-"}};
 	char line[600];
 	int samples = 0;
 	int bad = 0;
@@ -140,11 +144,12 @@ int main(int argc, char **argv)
 			bad++;
 	}
 	printf("%d samples, %d bad lines, %d CPUs, %d processes, %d file systems\n", samples, bad, s_model.cpus, s_model.nprocs, s_model.ndisks);
-	for (int big = 0; big < 2; big++) {
-		ui_init(&s_radio, big);
+	for (int k = 0; k < 3; k++) {
+		s_p4 = size[k].wide == 1024;
+		ui_init(&s_radio, size[k].wide);
 		ui_update(&s_model);
 		for (int i = 0; i < 4; i++)
-			pages(argv[1], big, i / 2, i % 2);
+			pages(argv[1], size[k].name, i / 2, i % 2);
 	}
 	return 0;
 }

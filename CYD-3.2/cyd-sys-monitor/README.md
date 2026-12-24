@@ -1,8 +1,8 @@
 # cyd-sys-monitor
 
-A live Linux system monitor on a 3.2" or 4" Cheap Yellow Display, laid out like GNOME System Monitor, in dark or light mode, landscape or portrait. A small program on the PC, `cyd-sys-monitor`, sends the numbers over USB or Bluetooth, and its tray icon picks the page, switches the mode and turns the picture.
+A live Linux system monitor on a 3.2" or 4" Cheap Yellow Display (CYD) or a CrowPanel Advanced, laid out like GNOME System Monitor, in dark or light mode, landscape or portrait. A small program on the PC, `cyd-sys-monitor`, sends the numbers over USB or Bluetooth, and its tray icon picks the page, switches the mode and turns the picture.
 
-**Version 0.2**
+**Version 0.3**
 
 ![The Resources page: CPU, memory, network and disk](screenshot.png)
 
@@ -10,7 +10,7 @@ A live Linux system monitor on a 3.2" or 4" Cheap Yellow Display, laid out like 
 
 - **Resources:** CPU, memory and swap, network and disk, each with a graph of the last minute and the current numbers under it. The network and disk graphs pick their own scale.
 - **Tap a graph** to fill the screen with it. Tap again to go back.
-- **Processes:** the 10 busiest programs with their CPU, process ID and memory. CPU is the share of the whole machine. Kernel threads show up when they use 1% or more.
+- **Processes:** the busiest programs with their CPU, process ID and memory. A CYD shows 10, the CrowPanel 12, or 20 in portrait. CPU is the share of the whole machine. Kernel threads show up when they use 1% or more.
 - **File Systems:** each drive with how full it is and what's free, up to 5. The bar turns red past 90%.
 - **Switch pages from the PC:** pick Resources, Processes or File Systems in the tray icon's menu. Tapping them at the top of the screen works too.
 - **USB or Bluetooth:** with the cable in the PC it uses the cable. Without it, the display connects to the PC over Bluetooth by itself, so it can run off any USB charger.
@@ -41,24 +41,48 @@ The 4" display has twice the pixels, so everything on it is bigger and sharper:
 |---|---|
 | ![The Resources page on the 4" display](screenshots/12-4-inch.png) | ![The Resources page on the 4" display in portrait](screenshots/13-4-inch-portrait.png) |
 
+The CrowPanel has 1024x600 to fill, so the graphs are big and the process list is longer:
+
+| CrowPanel | CrowPanel, portrait |
+|---|---|
+| ![The Resources page on the CrowPanel](screenshots/14-crowpanel.png) | ![The Processes page on the CrowPanel in portrait, with 20 programs](screenshots/15-crowpanel-portrait.png) |
+
 ## What you need
 
-- One of these displays. The firmware is the same for all of them and sees which one it's on:
-  - 3.2" ESP32-2432S032, with resistive or capacitive touch ([its ports and pins](../README.md))
-  - 4" E32R40T, with resistive touch ([its ports and pins](../../CYD-4.0/README.md))
-- A Linux PC and a USB cable that carries data.
+- One of these displays:
+  - 3.2" CYD, ESP32-2432S032, with resistive or capacitive touch ([its ports and pins](../README.md))
+  - 4" CYD, E32R40T, with resistive touch ([its ports and pins](../../CYD-4.0/README.md))
+  - 7", 9" or 10.1" CrowPanel Advanced, ESP32-P4 ([its ports and pins](../../CrowPanel-P4/README.md))
+- A Linux PC and a USB cable that carries data. The CrowPanel draws 8 to 10 W with the screen on, more than some USB ports give. If its screen goes black, put a powered USB hub in between.
 - For Bluetooth: a PC that has it, and a USB charger to power the display.
 
 ## Flash the prebuilt firmware
 
-`cyd-sys-monitor.bin` is the whole firmware in one file, for either display. Flash it at address 0x0:
+Easiest, with no install: open the web flasher at https://projects.ak-rex.com/flasher/ in Chrome or Edge, press **Connect & install** and pick the board's serial port. It reads the chip and picks the right file.
+
+To do it yourself, each of these is the whole firmware in one file:
+
+| Display | File |
+|---|---|
+| 3.2" or 4" CYD | `cyd-sys-monitor.bin` |
+| CrowPanel V1.x | `cyd-sys-monitor-p4.bin` |
+| CrowPanel V2.0 | `cyd-sys-monitor-p4-v2.bin` |
+
+Flash it at address 0x0. For a CYD:
 
 ```
 pip install esptool
 esptool.py --chip esp32 -p /dev/ttyUSB0 -b 460800 write_flash 0x0 cyd-sys-monitor.bin
 ```
 
-Easiest, with no install: open the web flasher at https://projects.ak-rex.com/flasher/ in Chrome or Edge, press **Connect & install** and pick the board's serial port.
+For a CrowPanel, plug the cable into the USB-C port marked UART (J1). Its version is printed on the board:
+
+```
+pip install esptool
+esptool.py --chip esp32p4 -p /dev/ttyUSB0 -b 460800 write_flash 0x0 cyd-sys-monitor-p4.bin
+```
+
+If the CrowPanel's screen stays black after flashing, press reset.
 
 ## Touch setup
 
@@ -66,17 +90,17 @@ With resistive touch, the first time you touch the screen it asks you to press t
 
 ![The touch setup, asking for the second of the four crosses](screenshots/5-touch-setup.png)
 
-Capacitive touch needs no setup.
+Capacitive touch needs no setup. The CrowPanel has that kind.
 
 ## Bluetooth
 
 Install the PC program first (it's the next section), then pair once:
 
 1. Plug the display into a USB charger and tap **Pair with Bluetooth**.
-2. In the PC's Bluetooth settings, search and pair with **CYD Sys Monitor**.
+2. In the PC's Bluetooth settings, search and pair with **CYD Sys Monitor** or **CrowPanel Sys Monitor**, whichever the display says.
 3. Both screens show a six-digit number. If it's the same one, say yes on both.
 
-The graphs come up a few seconds later. The PC may say it couldn't connect right after pairing. That's fine: the display is the one that calls.
+The graphs come up a few seconds later. With a CYD, the PC may say it couldn't connect right after pairing. That's fine: a CYD does the calling itself.
 
 | Waiting for the PC | Pairing |
 |---|---|
@@ -85,8 +109,8 @@ The graphs come up a few seconds later. The PC may say it couldn't connect right
 - The cable always wins. Plug the display into the PC and it switches to USB; put it back on the charger and it returns to Bluetooth.
 - It remembers one PC. **Pair another PC** on the same page replaces it.
 - Other devices can only find it while the pairing page is open, 3 minutes at most.
-- If the display loses power while it's on Bluetooth, it can take half a minute to come back. The PC waits 20 seconds before it gives up on the old connection.
-- Flashing the whole bin clears the pairing. Remove CYD Sys Monitor from the PC's Bluetooth settings before you pair again.
+- If a CYD loses power while it's on Bluetooth, it can take half a minute to come back. The PC waits 20 seconds before it gives up on the old connection. A CrowPanel is back about 10 seconds after it gets power again.
+- Flashing the whole bin clears the pairing. Remove the display from the PC's Bluetooth settings before you pair again.
 
 ## The PC program
 
@@ -94,13 +118,13 @@ Download the package for your computer and open it to install it:
 
 | Package | For |
 |---|---|
-| [cyd-sys-monitor-0.2-amd64.deb](https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-amd64.deb) | 64-bit PCs |
-| [cyd-sys-monitor-0.2-arm64.deb](https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.2-arm64.deb) | Raspberry Pi, uConsole and other arm64 computers |
+| [cyd-sys-monitor-0.3-amd64.deb](https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-amd64.deb) | 64-bit PCs |
+| [cyd-sys-monitor-0.3-arm64.deb](https://github.com/ak-rex/ESP-32/raw/main/CYD-3.2/cyd-sys-monitor/cyd-sys-monitor-0.3-arm64.deb) | Raspberry Pi, uConsole and other arm64 computers |
 
 Both run on Debian 12 or newer, Ubuntu 24.04 or newer, and anything based on them. From a terminal, it's:
 
 ```
-sudo apt install ~/Downloads/cyd-sys-monitor-0.2-amd64.deb
+sudo apt install ~/Downloads/cyd-sys-monitor-0.3-amd64.deb
 ```
 
 ### Build it yourself
@@ -109,7 +133,7 @@ For a 64-bit PC (amd64):
 
 ```
 sudo apt install gcc libsystemd-dev
-gcc -O2 -std=gnu17 -s -o linux/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor linux/cyd-sys-monitor.c
+gcc -O2 -std=gnu17 -s -o linux/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor linux/cyd-sys-monitor.c -lsystemd
 gcc -O2 -std=gnu17 -s -o linux/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor-tray linux/cyd-sys-monitor-tray.c -lsystemd
 dpkg-deb --root-owner-group --build linux/cyd-sys-monitor cyd-sys-monitor.deb
 sudo dpkg -i cyd-sys-monitor.deb
@@ -122,7 +146,7 @@ sudo dpkg --add-architecture arm64
 sudo apt update
 sudo apt install gcc-aarch64-linux-gnu libsystemd-dev:arm64
 cp -r linux/cyd-sys-monitor /tmp/cyd-sys-monitor
-aarch64-linux-gnu-gcc -O2 -std=gnu17 -s -o /tmp/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor linux/cyd-sys-monitor.c
+aarch64-linux-gnu-gcc -O2 -std=gnu17 -s -o /tmp/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor linux/cyd-sys-monitor.c -lsystemd
 aarch64-linux-gnu-gcc -O2 -std=gnu17 -s -o /tmp/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor-tray linux/cyd-sys-monitor-tray.c -lsystemd
 sed -i 's/amd64/arm64/' /tmp/cyd-sys-monitor/DEBIAN/control
 dpkg-deb --root-owner-group --build /tmp/cyd-sys-monitor cyd-sys-monitor-arm64.deb
@@ -131,6 +155,8 @@ dpkg-deb --root-owner-group --build /tmp/cyd-sys-monitor cyd-sys-monitor-arm64.d
 ### Running it
 
 It runs as a service, starts at boot and finds the board by itself, over USB or Bluetooth. It asks each CH340 serial port once whether it's the monitor, and leaves the ones that don't answer alone until they're plugged in again. So flash the board first. If the service was already running when you flashed it, unplug the board and plug it back in.
+
+It feeds one display at a time. With two plugged in, it takes the first one that answers.
 
 The service keeps the serial port to itself. To flash the board again, pick **Exit** in the tray icon's menu first, and open **CYD Sys Monitor** from the app menu when you're done. From a terminal, it's:
 
@@ -191,7 +217,7 @@ labwc has no panel of its own. Raspberry Pi OS brings one and starts the icon by
 
 ## Build and flash
 
-Needs ESP-IDF 5.5 or newer. Nothing else is downloaded.
+Needs ESP-IDF 5.5 or newer. For the CYDs, nothing else is downloaded. For the CrowPanel, the build fetches Espressif's `esp_hosted` and `esp_wifi_remote`, which run its radio chip.
 
 ```
 . ~/esp/esp-idf/export.sh
@@ -201,11 +227,18 @@ idf.py build
 idf.py -p /dev/ttyUSB0 flash
 ```
 
-To make a single flashable bin like the prebuilt one: `idf.py merge-bin -o cyd-sys-monitor.bin` (it lands in `build/`).
+That's for the CYDs. For a CrowPanel V1.x, it's `idf.py set-target esp32p4`. A V2.0 has a newer chip, so add its settings, in a fresh build folder:
+
+```
+idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v2" set-target esp32p4
+idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.v2" build
+```
+
+To make a single flashable bin like the prebuilt ones: `idf.py merge-bin -o cyd-sys-monitor.bin` (it lands in `build/`).
 
 ## The link
 
-Over USB it's a serial port at 115200 baud. Over Bluetooth the display opens a serial connection to channel 22 on the PC (RFCOMM). The messages are the same on both: one line each, `$` then the message, `*` and a checksum: two hex digits, every character between `$` and `*` XORed together. Anything that can write these lines can drive the display.
+Over USB it's a serial port at 115200 baud. Over Bluetooth a CYD opens a serial connection to channel 22 on the PC (RFCOMM). A CrowPanel has Bluetooth Low Energy, so there the PC connects and opens a channel to the display (L2CAP, port 0xCD). The messages are the same on all of them: one line each, `$` then the message, `*` and a checksum: two hex digits, every character between `$` and `*` XORed together. Anything that can write these lines can drive the display.
 
 | From the PC | What it is |
 |---|---|
@@ -227,6 +260,8 @@ Over USB it's a serial port at 115200 baud. Over Bluetooth the display opens a s
 
 The display answers on the link that spoke last, USB or Bluetooth. It answers `Q` with `V,version,page,light,degrees`. It sends the same line when it starts, after every `G`, `L` and `O`, and when a finger changes the page or turns the picture. The page is 0 for Resources, 1 for Processes or 2 for File Systems, `light` is 1 in light mode or 0 in dark mode, and `degrees` is the direction from `O`.
 
+Right after it comes `W,rows`: how many processes fit on the list. A display with older firmware doesn't send it and takes 10.
+
 ## Screenshots
 
 With `cyd-sys-monitor` installed and its service stopped (needs `pip install pyserial`):
@@ -235,11 +270,11 @@ With `cyd-sys-monitor` installed and its service stopped (needs `pip install pys
 python3 tools/screenshot.py /dev/ttyUSB0 screen.png
 ```
 
-It feeds the display for a minute so the graphs fill up, then saves a PNG of the screen. A shorter time in seconds can go after the file name, and after that any taps to make first: `python3 tools/screenshot.py /dev/ttyUSB0 cpu.png 20 100,45`.
+It feeds the display for a minute so the graphs fill up, then saves a PNG of the screen. Reading the picture back takes about 10 seconds on a CYD and up to half a minute on the CrowPanel. A shorter time in seconds can go after the file name, and after that any taps to make first: `python3 tools/screenshot.py /dev/ttyUSB0 cpu.png 20 100,45`.
 
 ## Try the screens on a PC
 
-The drawing code is plain C with no ESP parts, so it runs on a PC too. This records 20 seconds of stats and draws every page, dark and light, landscape and portrait, as a `.ppm` picture in `/tmp/cyd`. The ones for the 4" display start with `big-`:
+The drawing code is plain C with no ESP parts, so it runs on a PC too. This records 20 seconds of stats and draws every page, dark and light, landscape and portrait, as a `.ppm` picture in `/tmp/cyd`. The ones for the 4" display start with `big-` and the CrowPanel's with `crowpanel-`:
 
 ```
 mkdir -p /tmp/cyd
@@ -252,13 +287,16 @@ timeout --foreground 20 cyd-sys-monitor - | /tmp/cyd/preview /tmp/cyd
 | Path | What it is |
 |---|---|
 | `main/main.c` | Starts everything; the main loop, taps, touch setup, link and backlight timeouts |
-| `main/ui.c` | The pages, for both displays, in landscape and portrait: graphs, legends, process list, drives, touch setup, pairing |
+| `main/ui.c` | The pages, for every display, in landscape and portrait: graphs, legends, process list, drives, touch setup, pairing |
 | `main/gfx.c` | Drawing: smooth lines, text, shapes, one strip of the screen at a time |
 | `main/font.c` | The fonts, made by `tools/mkfont.py` (licence in `main/OFL.txt`) |
 | `main/model.c` | Reads the feed and keeps the last minute of history |
 | `main/link.c` | Sorts the messages from USB and Bluetooth; USB wins |
-| `main/radio.c` | Bluetooth: pairing, and calling the PC |
-| `main/display.c` | Finds out which display it's on (ST7789 or ST7796) and drives it and the backlight |
+| `main/radio.c` | Bluetooth on the CYDs: pairing, and calling the PC |
+| `main/radio_ble.c` | Bluetooth Low Energy on the CrowPanel: pairing, and letting the PC in |
+| `main/idf_component.yml` | What the CrowPanel build downloads |
+| `main/display.c` | The CYDs: finds out which display it's on (ST7789 or ST7796) and drives it and the backlight |
+| `main/display_p4.c` | The CrowPanel's display (EK79007) and backlight |
 | `main/touch.c` | Finds the touch chip and turns its readings into screen positions |
 | `main/xpt2046.c` | Resistive touch |
 | `main/gt911.c` | Capacitive touch |
@@ -271,8 +309,11 @@ timeout --foreground 20 cyd-sys-monitor - | /tmp/cyd/preview /tmp/cyd
 | `tools/screenshot.py` | Saves a picture of the screen |
 | `test/preview.c` | Draws every page on a PC |
 | `test/calib_test.c` | Checks the touch setup math on a PC |
-| `cyd-sys-monitor.bin` | Prebuilt firmware, flash at 0x0 |
-| `cyd-sys-monitor-0.2-amd64.deb`, `cyd-sys-monitor-0.2-arm64.deb` | The PC program, ready to install |
+| `sdkconfig.defaults`, `.esp32`, `.esp32p4`, `.v2` | Build settings: shared, for the CYDs, for the CrowPanel, and what to add for a CrowPanel V2.0 |
+| `partitions_esp32p4.csv` | How the CrowPanel's flash is divided |
+| `cyd-sys-monitor.bin` | Prebuilt firmware for the CYDs, flash at 0x0 |
+| `cyd-sys-monitor-p4.bin`, `cyd-sys-monitor-p4-v2.bin` | Prebuilt firmware for the CrowPanel V1.x and V2.0, flash at 0x0 |
+| `cyd-sys-monitor-0.3-amd64.deb`, `cyd-sys-monitor-0.3-arm64.deb` | The PC program, ready to install |
 | `screenshot.png`, `screenshots/` | The pictures in this README, drawn with made-up programs and drives |
 
 ## Credits

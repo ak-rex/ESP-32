@@ -7,6 +7,7 @@ Hardware V2.0 boards use a newer ESP32-P4 chip (revision v3.x) that needs its ow
 | Project | What it does |
 |---|---|
 | [adsb-radar](adsb-radar/) | Native RTL-SDR ADS-B receiver and radar display: the dongle plugs into the panel through a powered USB hub, no PC or Pi needed |
+| [cyd-sys-monitor](../CYD-3.2/cyd-sys-monitor/) | Live Linux system monitor: CPU, memory, network, disk, processes and drives, sent from the PC over USB or Bluetooth. It shares its code with the CYD version, so the project lives in the CYD-3.2 folder |
 
 ## The board
 

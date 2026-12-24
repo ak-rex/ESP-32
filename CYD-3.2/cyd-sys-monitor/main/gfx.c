@@ -6,8 +6,6 @@
 #define FULL 32
 #define FIRST_CHAR 32
 #define LAST_CHAR 126
-#define LINE_HALF 0.65f
-#define REACH (LINE_HALF + 0.5f)
 #define FADE_STEPS 64
 
 static uint16_t *s_px;
@@ -21,14 +19,20 @@ static int s_ink_y0 = INT_MAX;
 static int s_ink_x1 = INT_MIN;
 static int s_ink_y1 = INT_MIN;
 static uint8_t s_fade[FADE_STEPS];
+static float s_reach;
 
 void gfx_init(size_t pixels)
 {
 	s_ink = calloc(pixels, 1);
 	if (!s_ink)
 		abort();
+}
+
+void gfx_pen(float width)
+{
+	s_reach = width / 2 + 0.5f;
 	for (int i = 0; i < FADE_STEPS; i++) {
-		float a = REACH - sqrtf((i + 0.5f) / FADE_STEPS) * REACH;
+		float a = s_reach - sqrtf((i + 0.5f) / FADE_STEPS) * s_reach;
 		s_fade[i] = a >= 1 ? FULL : (uint8_t)(a * FULL + 0.5f);
 	}
 }
@@ -113,10 +117,12 @@ void gfx_round(int x, int y, int w, int h, int r, uint16_t c)
 
 void gfx_line(float x0, float y0, float x1, float y1)
 {
-	int left = (int)floorf(fminf(x0, x1) - REACH);
-	int right = (int)ceilf(fmaxf(x0, x1) + REACH);
-	int top = (int)floorf(fminf(y0, y1) - REACH);
-	int bottom = (int)ceilf(fmaxf(y0, y1) + REACH);
+	float reach = s_reach;
+	float steps = FADE_STEPS / (reach * reach);
+	int left = (int)floorf(fminf(x0, x1) - reach);
+	int right = (int)ceilf(fmaxf(x0, x1) + reach);
+	int top = (int)floorf(fminf(y0, y1) - reach);
+	int bottom = (int)ceilf(fmaxf(y0, y1) + reach);
 	float dx = x1 - x0;
 	float dy = y1 - y0;
 	float len = dx * dx + dy * dy;
@@ -150,7 +156,7 @@ void gfx_line(float x0, float y0, float x1, float y1)
 			t = t < 0 ? 0 : t > 1 ? 1 : t;
 			float ex = px - t * dx;
 			float ey = py - t * dy;
-			float d = (ex * ex + ey * ey) * (FADE_STEPS / (REACH * REACH));
+			float d = (ex * ex + ey * ey) * steps;
 			if (d < FADE_STEPS && s_fade[(int)d] > *p)
 				*p = s_fade[(int)d];
 		}
@@ -161,14 +167,20 @@ void gfx_ink(int x, int y, int w, int h, uint16_t c)
 {
 	for (int j = s_ink_y0; j < s_ink_y1; j++) {
 		uint8_t *a = s_ink + (j - s_y0) * (s_x1 - s_x0) + (s_ink_x0 - s_x0);
+		uint8_t *end = a + s_ink_x1 - s_ink_x0;
 		uint16_t *p = at(s_ink_x0, j);
 		bool row = j >= y && j < y + h;
-		for (int i = s_ink_x0; i < s_ink_x1; i++, a++, p++) {
-			if (!*a)
+		while (a < end) {
+			if (!((uintptr_t)a % 4) && end - a >= 4 && !*(uint32_t *)a) {
+				a += 4;
+				p += 4;
 				continue;
-			if (row && i >= x && i < x + w)
+			}
+			int i = s_ink_x1 - (end - a);
+			if (*a && row && i >= x && i < x + w)
 				*p = *a >= FULL ? c : mix(*p, c, *a);
-			*a = 0;
+			*a++ = 0;
+			p++;
 		}
 	}
 	s_ink_x0 = s_ink_y0 = INT_MAX;
