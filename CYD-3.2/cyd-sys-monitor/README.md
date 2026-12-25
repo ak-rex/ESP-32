@@ -132,9 +132,10 @@ sudo apt install ~/Downloads/cyd-sys-monitor-0.3-amd64.deb
 For a 64-bit PC (amd64):
 
 ```
-sudo apt install gcc libsystemd-dev
+sudo apt install gcc libsystemd-dev libsdl2-dev
 gcc -O2 -std=gnu17 -s -o linux/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor linux/cyd-sys-monitor.c -lsystemd
 gcc -O2 -std=gnu17 -s -o linux/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor-tray linux/cyd-sys-monitor-tray.c -lsystemd
+gcc -O2 -std=gnu17 -s -o linux/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor-about linux/cyd-sys-monitor-about.c main/about.c main/gfx.c main/logo.c main/montserrat.c -lSDL2 -lm
 dpkg-deb --root-owner-group --build linux/cyd-sys-monitor cyd-sys-monitor.deb
 sudo dpkg -i cyd-sys-monitor.deb
 ```
@@ -144,10 +145,11 @@ For a Raspberry Pi, a uConsole or another arm64 computer, build this one on the 
 ```
 sudo dpkg --add-architecture arm64
 sudo apt update
-sudo apt install gcc-aarch64-linux-gnu libsystemd-dev:arm64
+sudo apt install gcc-aarch64-linux-gnu libsystemd-dev:arm64 libsdl2-dev:arm64
 cp -r linux/cyd-sys-monitor /tmp/cyd-sys-monitor
 aarch64-linux-gnu-gcc -O2 -std=gnu17 -s -o /tmp/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor linux/cyd-sys-monitor.c -lsystemd
 aarch64-linux-gnu-gcc -O2 -std=gnu17 -s -o /tmp/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor-tray linux/cyd-sys-monitor-tray.c -lsystemd
+aarch64-linux-gnu-gcc -O2 -std=gnu17 -s -o /tmp/cyd-sys-monitor/usr/local/bin/cyd-sys-monitor-about linux/cyd-sys-monitor-about.c main/about.c main/gfx.c main/logo.c main/montserrat.c -lSDL2 -lm
 sed -i 's/amd64/arm64/' /tmp/cyd-sys-monitor/DEBIAN/control
 dpkg-deb --root-owner-group --build /tmp/cyd-sys-monitor cyd-sys-monitor-arm64.deb
 ```
@@ -178,6 +180,8 @@ If the service already has the board, it says so and waits.
 ### The tray icon
 
 Click it and pick the page, dark or light mode, or which way to turn the picture: landscape or portrait, either way up. Point at it to see whether the display is on USB or Bluetooth.
+
+**About** opens a window with the logo, the website and the version, and the display shows the same screen. Click **ak-rex.com** to open the website. Click anywhere else or press a key to close it.
 
 **Exit** closes the icon and stops the service. Open **CYD Sys Monitor** from the app menu to start both again.
 
@@ -254,6 +258,7 @@ Over USB it's a serial port at 115200 baud. Over Bluetooth a CYD opens a serial 
 | `X,x,y` | Taps the screen at that spot |
 | `G,1` | Opens a page: 0 is Resources, 1 is Processes, 2 is File Systems |
 | `L,1` | Light mode. `L,0` is dark mode |
+| `A,1` | Opens the About screen, for a minute at most. `A,0` closes it, and so does a tap or opening a page |
 | `O,90` | Turns the picture to that many degrees clockwise: 0 and 180 are landscape, 90 and 270 are portrait |
 | `S` | Asks for a picture of the screen |
 | `I` | Asks for frames drawn, microseconds per frame, free memory, stack left and touches seen |
@@ -278,7 +283,7 @@ The drawing code is plain C with no ESP parts, so it runs on a PC too. This reco
 
 ```
 mkdir -p /tmp/cyd
-gcc -Imain test/preview.c main/gfx.c main/ui.c main/calib.c main/model.c main/font.c -lm -o /tmp/cyd/preview
+gcc -Imain test/preview.c main/gfx.c main/ui.c main/calib.c main/model.c main/font.c main/about.c main/logo.c main/montserrat.c -lm -o /tmp/cyd/preview
 timeout --foreground 20 cyd-sys-monitor - | /tmp/cyd/preview /tmp/cyd
 ```
 
@@ -290,6 +295,9 @@ timeout --foreground 20 cyd-sys-monitor - | /tmp/cyd/preview /tmp/cyd
 | `main/ui.c` | The pages, for every display, in landscape and portrait: graphs, legends, process list, drives, touch setup, pairing |
 | `main/gfx.c` | Drawing: smooth lines, text, shapes, one strip of the screen at a time |
 | `main/font.c` | The fonts, made by `tools/mkfont.py` (licence in `main/OFL.txt`) |
+| `main/about.c` | The About screen, for the display and the PC |
+| `main/montserrat.c` | The font on the About screen (licence in `main/OFL.txt`) |
+| `main/logo.c` | The logo on the About screen |
 | `main/model.c` | Reads the feed and keeps the last minute of history |
 | `main/link.c` | Sorts the messages from USB and Bluetooth; USB wins |
 | `main/radio.c` | Bluetooth on the CYDs: pairing, and calling the PC |
@@ -304,6 +312,7 @@ timeout --foreground 20 cyd-sys-monitor - | /tmp/cyd/preview /tmp/cyd
 | `main/store.c` | Saved settings: direction, dark or light, and the touch setup |
 | `linux/cyd-sys-monitor.c` | The PC program |
 | `linux/cyd-sys-monitor-tray.c` | The tray icon |
+| `linux/cyd-sys-monitor-about.c` | The About window (SDL2) |
 | `linux/cyd-sys-monitor/` | The package: service, tray icon startup, app menu entry, icons, install scripts and binaries |
 | `tools/mkfont.py` | Makes `main/font.c` from Noto Sans (needs Pillow) |
 | `tools/screenshot.py` | Saves a picture of the screen |

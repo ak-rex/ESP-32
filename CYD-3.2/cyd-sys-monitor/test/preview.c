@@ -113,6 +113,9 @@ static void pages(const char *dir, const char *size, bool portrait, bool light)
 	shot(dir, "processes", true);
 	ui_tap(s_all.w - 40, 5);
 	shot(dir, "files", true);
+	ui_about("cyd-sys-monitor");
+	shot(dir, "about", true);
+	ui_about(NULL);
 	if (s_p4)
 		return;
 	ui_setup(1, false);

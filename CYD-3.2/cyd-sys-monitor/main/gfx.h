@@ -7,6 +7,13 @@
 #define RGB(r, g, b) ((uint16_t)(((((r) * 31 + 127) / 255) << 11) | ((((g) * 63 + 127) / 255) << 5) | (((b) * 31 + 127) / 255)))
 
 typedef struct {
+	int x;
+	int y;
+	int w;
+	int h;
+} rect_t;
+
+typedef struct {
 	uint16_t at;
 	uint8_t w;
 	uint8_t h;
@@ -27,6 +34,14 @@ typedef struct {
 	uint8_t *a;
 } mask_t;
 
+typedef struct {
+	int w;
+	int h;
+	const uint16_t *color;
+	const uint8_t *alpha;
+	const uint8_t *px;
+} image_t;
+
 typedef bool (*inside_fn)(float x, float y, const float *p);
 
 extern const font_t font_9;
@@ -45,6 +60,10 @@ extern const font_t font_26b;
 extern const font_t font_30b;
 extern const font_t font_40b;
 extern const font_t font_60b;
+extern const font_t montserrat_12;
+extern const font_t montserrat_14;
+extern const font_t montserrat_20;
+extern const image_t ak_rex_logo;
 
 void gfx_init(size_t pixels);
 void gfx_pen(float width);
@@ -56,6 +75,7 @@ void gfx_round(int x, int y, int w, int h, int r, uint16_t c);
 void gfx_line(float x0, float y0, float x1, float y1);
 void gfx_ink(int x, int y, int w, int h, uint16_t c);
 void gfx_mask(int x, int y, const mask_t *m, uint16_t c);
+void gfx_image(int x, int y, int w, int h, const image_t *m);
 int gfx_width(const font_t *f, const char *s);
 void gfx_text(int x, int y, const font_t *f, uint16_t c, const char *s);
 void gfx_text_right(int x, int y, const font_t *f, uint16_t c, const char *s);

@@ -1,19 +1,13 @@
 #pragma once
 
 #include <stdbool.h>
+#include "gfx.h"
 #include "model.h"
 #include "radio.h"
 
 #define UI_MAX_LONG 1024
 #define UI_MAX_SHORT 600
 #define UI_MAX_PLOTS 4
-
-typedef struct {
-	int x;
-	int y;
-	int w;
-	int h;
-} rect_t;
 
 typedef enum {
 	BUTTON_NONE,
@@ -33,6 +27,7 @@ button_t ui_button(int x, int y, bool linked);
 int ui_tab(void);
 int ui_procs(void);
 void ui_setup(int step, bool again);
+void ui_about(const char *app);
 void ui_light_mode(bool on);
 void ui_portrait(bool on);
 rect_t ui_screen(void);

@@ -70,6 +70,7 @@ enum {
 	WISH_MODE,
 	WISH_TURN,
 	WISH_PAGE,
+	WISH_ABOUT,
 	WISHES,
 };
 
@@ -600,6 +601,7 @@ static void hear_tray(int i)
 		{"L,0", WISH_MODE}, {"L,1", WISH_MODE},
 		{"O,0", WISH_TURN}, {"O,90", WISH_TURN}, {"O,180", WISH_TURN}, {"O,270", WISH_TURN},
 		{"G,0", WISH_PAGE}, {"G,1", WISH_PAGE}, {"G,2", WISH_PAGE},
+		{"A,0", WISH_ABOUT}, {"A,1", WISH_ABOUT},
 	};
 	char word[16];
 	ssize_t n = recv(s_tray[i], word, sizeof(word) - 1, MSG_DONTWAIT);

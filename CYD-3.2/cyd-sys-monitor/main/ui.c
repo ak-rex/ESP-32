@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "about.h"
 #include "calib.h"
 #include "gfx.h"
 #include "ui.h"
@@ -316,6 +317,7 @@ static int s_tab;
 static int s_zoom = -1;
 static int s_step = -1;
 static bool s_again;
+static const char *s_about;
 static float s_ease_x[CURVE_STEPS + 1];
 static float s_ease_y[CURVE_STEPS + 1];
 static double s_net_max = MIN_FLOW;
@@ -1116,6 +1118,11 @@ void ui_setup(int step, bool again)
 	s_again = again;
 }
 
+void ui_about(const char *app)
+{
+	s_about = app;
+}
+
 void ui_draw(const model_t *m, float phase, bool linked)
 {
 	gfx_fill(0, 0, s_lay->w, s_lay->h, BACK);
@@ -1125,6 +1132,10 @@ void ui_draw(const model_t *m, float phase, bool linked)
 	}
 	if (s_radio->state >= RADIO_PAIRING) {
 		draw_pairing();
+		return;
+	}
+	if (s_about) {
+		about_draw(s_lay->w, s_lay->h, s_about, "tap anywhere to go back");
 		return;
 	}
 	if (gfx_visible(0, 0, s_lay->w, s_lay->tabs))
@@ -1145,7 +1156,7 @@ int ui_plots(rect_t *out)
 {
 	int n = 0;
 
-	if (s_tab != TAB_RESOURCES || s_step >= 0 || s_radio->state >= RADIO_PAIRING)
+	if (s_tab != TAB_RESOURCES || s_step >= 0 || s_radio->state >= RADIO_PAIRING || s_about)
 		return 0;
 	for (int i = 0; i < SECTIONS; i++)
 		if (s_zoom < 0 || s_zoom == i)

@@ -4,7 +4,7 @@ Maintainer: cyd-sys-monitor <rex@linux.com>
 Section: utils
 Architecture: amd64
 Priority: required
-Depends: libc6 (>= 2.34), libsystemd0 (>= 247)
+Depends: libc6 (>= 2.35), libsystemd0 (>= 247), libsdl2-2.0-0
 Provides: cyd-sys-monitor
 Conflicts: cyd-monitor (<= 0.1)
 Replaces: cyd-monitor (<= 0.1)

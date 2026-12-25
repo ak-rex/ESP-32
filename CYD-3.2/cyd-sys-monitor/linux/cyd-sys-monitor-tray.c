@@ -6,8 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/epoll.h>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <systemd/sd-bus.h>
@@ -15,6 +17,7 @@
 
 #define VERSION "0.3"
 #define DOOR "cyd-sys-monitor"
+#define WINDOW "cyd-sys-monitor-about"
 #define RETRY_US 2000000
 #define ONLY_ONE "com.ak_rex.CydSysMonitorTray"
 #define WATCHER "org.kde.StatusNotifierWatcher"
@@ -35,6 +38,7 @@ enum {
 	MODE_GAP,
 	TURNS,
 	TURN_GAP = TURNS + 4,
+	ABOUT,
 	EXIT,
 	ENTRIES,
 };
@@ -52,6 +56,7 @@ static const struct {
 	[TURNS + 1] = {"Portrait", "O,90"},
 	[TURNS + 2] = {"Landscape, upside down", "O,180"},
 	[TURNS + 3] = {"Portrait, upside down", "O,270"},
+	[ABOUT] = {"About", NULL},
 	[EXIT] = {"Exit", NULL},
 };
 
@@ -61,6 +66,7 @@ static sd_event_source *s_line;
 static sd_bus *s_bus;
 static sd_bus *s_system;
 static bool s_leaving;
+static pid_t s_about;
 static int s_door = -1;
 static bool s_here;
 static int s_page;
@@ -84,10 +90,50 @@ static void show(bool here, int page, int light, int turn, bool radio)
 	sd_bus_emit_signal(s_bus, MENU_PATH, MENU, "LayoutUpdated", "ui", s_revision, ROOT);
 }
 
+static void say(const char *line)
+{
+	if (s_here)
+		send(s_door, line, strlen(line), MSG_NOSIGNAL | MSG_DONTWAIT);
+}
+
 static void ask(int id)
 {
-	if (s_here && id > ROOT && id < ENTRIES && s_entry[id].line)
-		send(s_door, s_entry[id].line, strlen(s_entry[id].line), MSG_NOSIGNAL | MSG_DONTWAIT);
+	if (id > ROOT && id < ENTRIES && s_entry[id].line)
+		say(s_entry[id].line);
+}
+
+static int on_about_closed(sd_event_source *src, const siginfo_t *who, void *data)
+{
+	(void)data;
+	if (who->si_pid == s_about) {
+		s_about = 0;
+		say("A,0");
+	}
+	sd_event_source_unref(src);
+	return 0;
+}
+
+static void open_about(void)
+{
+	sd_event_source *src;
+	sigset_t none;
+	pid_t pid;
+
+	if (s_about)
+		kill(s_about, SIGTERM);
+	pid = fork();
+	if (!pid) {
+		sigemptyset(&none);
+		sigprocmask(SIG_SETMASK, &none, NULL);
+		prctl(PR_SET_PDEATHSIG, SIGTERM);
+		execlp(WINDOW, WINDOW, "cyd-sys-monitor " VERSION, NULL);
+		fprintf(stderr, "cyd-sys-monitor-tray: can't open %s: %s\n", WINDOW, strerror(errno));
+		_exit(1);
+	}
+	if (pid < 0 || sd_event_add_child(s_event, &src, pid, WEXITED, on_about_closed, NULL) < 0)
+		return;
+	s_about = pid;
+	say("A,1");
 }
 
 static void start_service(void)
@@ -224,8 +270,8 @@ static void put_props(sd_bus_message *m, int id)
 		sd_bus_message_append(m, "{sv}", "type", "s", "separator");
 	} else {
 		sd_bus_message_append(m, "{sv}", "label", "s", s_entry[id].label);
-		sd_bus_message_append(m, "{sv}", "enabled", "b", s_here || id == EXIT);
-		if (id != EXIT) {
+		sd_bus_message_append(m, "{sv}", "enabled", "b", s_here || id >= ABOUT);
+		if (id < ABOUT) {
 			sd_bus_message_append(m, "{sv}", "toggle-type", "s", "radio");
 			sd_bus_message_append(m, "{sv}", "toggle-state", "i", s_here && (id == PAGES + s_page || id == DARK + !!s_light || id == TURNS + s_turn / 90));
 		}
@@ -309,6 +355,8 @@ static int read_event(sd_bus_message *m)
 	if (r > 0 && !strcmp(what, "clicked")) {
 		if (id == EXIT)
 			leave();
+		else if (id == ABOUT)
+			open_about();
 		else
 			ask(id);
 	}
@@ -432,6 +480,7 @@ static int start(void)
 	sigemptyset(&stop);
 	sigaddset(&stop, SIGTERM);
 	sigaddset(&stop, SIGINT);
+	sigaddset(&stop, SIGCHLD);
 	sigprocmask(SIG_BLOCK, &stop, NULL);
 	if ((r = sd_event_default(&s_event)) < 0 ||
 		(r = sd_event_add_signal(s_event, NULL, SIGTERM, NULL, NULL)) < 0 ||

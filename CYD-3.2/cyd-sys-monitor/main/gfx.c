@@ -197,6 +197,36 @@ void gfx_mask(int x, int y, const mask_t *m, uint16_t c)
 			blend(x + i, y + j, c, *a++);
 }
 
+void gfx_image(int x, int y, int w, int h, const image_t *m)
+{
+	int step = (m->w << 20) / (8 * w) + 1;
+
+	if (!gfx_visible(x, y, w, h))
+		return;
+	for (int j = 0; j < h; j++) {
+		const uint8_t *row[4];
+		if (y + j < s_y0 || y + j >= s_y1)
+			continue;
+		for (int n = 0; n < 4; n++)
+			row[n] = m->px + (8 * j + 2 * n + 1) * m->h / (8 * h) * m->w;
+		for (int i = 0; i < w; i++) {
+			int r = 0;
+			int g = 0;
+			int b = 0;
+			int a = 0;
+			for (int n = 0; n < 16; n++) {
+				int k = row[n / 4][(8 * i + 2 * (n % 4) + 1) * step >> 20];
+				r += (m->color[k] >> 11) * m->alpha[k];
+				g += (m->color[k] >> 5 & 63) * m->alpha[k];
+				b += (m->color[k] & 31) * m->alpha[k];
+				a += m->alpha[k];
+			}
+			if (a)
+				blend(x + i, y + j, (r + a / 2) / a << 11 | (g + a / 2) / a << 5 | (b + a / 2) / a, (a + 8) / 16);
+		}
+	}
+}
+
 static const glyph_t *glyph(const font_t *f, char ch)
 {
 	int i = (unsigned char)ch;

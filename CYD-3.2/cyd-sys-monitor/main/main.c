@@ -23,6 +23,7 @@
 #define DARK_US 60000000
 #define HOLD_US 800000
 #define SETTLE_US 500000
+#define ABOUT_US 60000000
 
 static model_t s_model;
 static uint8_t s_turn;
@@ -35,6 +36,7 @@ static int64_t s_heard;
 static int64_t s_active;
 static int64_t s_touched;
 static int64_t s_settled;
+static int64_t s_about;
 static int s_frames;
 static int64_t s_busy;
 static int s_presses;
@@ -125,12 +127,24 @@ static void wake(int64_t now)
 		s_dirty = true;
 }
 
+static void about(bool on)
+{
+	if (on || s_about)
+		s_dirty = true;
+	s_about = on ? esp_timer_get_time() : 0;
+	ui_about(on ? "cyd-sys-monitor " VERSION : NULL);
+}
+
 static void tap(int x, int y)
 {
 	int tab = ui_tab();
 
 	if (s_touched < s_settled)
 		return;
+	if (s_about && !radio_pairing()) {
+		about(false);
+		return;
+	}
 	switch (ui_button(x, y, s_linked)) {
 	case BUTTON_PAIR:
 		radio_pair();
@@ -156,6 +170,7 @@ static void tap(int x, int y)
 
 static void go(int tab)
 {
+	about(false);
 	if (ui_go(tab))
 		s_dirty = true;
 	hello();
@@ -213,6 +228,8 @@ static void read_link(void)
 				turn(x / 90);
 		} else if (sscanf(body, "G,%d", &x) == 1) {
 			go(x);
+		} else if (!strcmp(body, "A,0") || !strcmp(body, "A,1")) {
+			about(body[2] == '1');
 		} else if (sscanf(body, "X,%d,%d", &x, &y) == 2) {
 			s_touched = esp_timer_get_time();
 			tap(x, y);
@@ -220,7 +237,8 @@ static void read_link(void)
 			line_t got = model_line(&s_model, body);
 			if (got == LINE_NOTHING)
 				continue;
-			s_dirty = true;
+			if (!s_about)
+				s_dirty = true;
 			if (got == LINE_LIST)
 				continue;
 			s_heard = esp_timer_get_time();
@@ -317,8 +335,11 @@ static void check_link(void)
 		s_linked = false;
 		s_dirty = true;
 		s_settled = now + SETTLE_US;
+		about(false);
 		model_reset(&s_model);
 	}
+	if (s_about && now - s_about > ABOUT_US)
+		about(false);
 	if (s_step >= 0 && now - s_touched > SETUP_US)
 		setup(-1, false);
 	if (!s_dark && now - s_active > DARK_US) {
